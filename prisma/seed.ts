@@ -25,7 +25,9 @@ async function main() {
         secondaryColor: demo.secondaryColor,
         accentColor: demo.accentColor,
         adminKeyHash: hashAdminKey(demo.adminKey),
-        planKey: "pro",
+        planKey: "estudio",
+        maxServices: 50,
+        maxBookingsPerMonth: 1000,
         subscriptionStatus: "ACTIVE",
       },
     });

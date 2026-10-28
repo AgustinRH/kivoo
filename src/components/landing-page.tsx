@@ -17,6 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { PLANS, formatCount, formatMonthly } from "@/lib/plans";
 
 const nav = [
   { href: "#beneficios", label: "Beneficios" },
@@ -29,31 +30,37 @@ const niches = [
     title: "Estética, uñas y pestañas",
     text: "Manicura, pestañas y tratamientos. Protege tu tiempo solicitando una seña al reservar.",
     icon: Sparkles,
+    oficio: "AESTHETICS",
   },
   {
     title: "Barberías y peluquerías",
     text: "Gestiona cortes, tintes y servicios largos sin solapamientos en tu agenda.",
     icon: Scissors,
+    oficio: "BARBER",
   },
   {
     title: "Estudios de tatuaje y piercing",
     text: "Asegura tus horas de diseño y elimina las ausencias de última hora.",
     icon: Palette,
+    oficio: "TATTOO",
   },
   {
     title: "Fotógrafos de estudio y eventos",
     text: "Garantiza el pago previo del alquiler de estudio o la reserva de sesiones de fotos.",
     icon: Camera,
+    oficio: "PHOTO",
   },
   {
     title: "Entrenadores personales y fisioterapia",
     text: "Organiza tus sesiones 1 a 1 y consultas de salud con confirmación automática.",
     icon: Dumbbell,
+    oficio: "TRAINING",
   },
   {
     title: "Detailing y mantenimiento de vehículos",
     text: "Evita huecos muertos en el taller asegurando los trabajos de larga duración.",
     icon: Car,
+    oficio: "DETAILING",
   },
 ];
 
@@ -84,12 +91,6 @@ const benefits = [
   },
 ];
 
-const pro = [
-  "Página de reservas con tu marca",
-  "Agenda y huecos por servicio",
-  "Anticipos confirmados por Stripe",
-  "Campos según tu oficio",
-];
 
 export function LandingPage() {
   const [open, setOpen] = useState(false);
@@ -200,7 +201,7 @@ export function LandingPage() {
                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Anticipo cobrado</span>
               </div>
               <p className="mt-3 text-lg font-semibold">Corte y brushing</p>
-              <p className="text-sm text-slate-500">Bruma · Peluquería · 45 min</p>
+              <p className="text-sm text-slate-500">Bruma · Barbería · 45 min</p>
               <div className="mt-4 grid grid-cols-3 gap-2">
                 {["16:30", "18:30", "19:15"].map((hour) => (
                   <span
@@ -227,7 +228,7 @@ export function LandingPage() {
                 return (
                 <Link
                   key={niche.title}
-                  href="/register"
+                  href={`/register?oficio=${niche.oficio}`}
                   className="group rounded-2xl border border-slate-200 bg-white p-5 transition duration-200 hover:-translate-y-1 hover:border-[#6366F1] hover:shadow-lg"
                 >
                   <span className="inline-flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-[#6366F1] transition duration-200 group-hover:bg-[#6366F1] group-hover:text-white">
@@ -263,27 +264,45 @@ export function LandingPage() {
         <section id="precios" className="scroll-mt-20 border-t border-slate-200 bg-slate-50">
           <div className="mx-auto w-full max-w-6xl px-4 py-16">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Precios</h2>
-            <p className="mt-2 max-w-2xl text-slate-600">Un solo plan. Siete días gratis y, si sigues, 19 € al mes.</p>
-            <div className="mt-8 max-w-md">
-              <article className="rounded-3xl border border-[#6366F1] bg-[#0F172A] p-6 text-white shadow-lg">
-                <h3 className="text-lg font-semibold">Pro</h3>
-                <p className="mt-3 text-4xl font-semibold tracking-tight">19€<span className="text-base font-medium text-slate-300">/mes</span></p>
-                <p className="mt-2 text-sm text-indigo-200">Prueba gratuita de 7 días</p>
-                <ul className="mt-6 space-y-3 text-sm text-slate-200">
-                  {pro.map((item) => (
-                    <li key={item} className="flex items-start gap-2">
-                      <Check className="mt-0.5 size-4 shrink-0 text-indigo-300" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href="/register"
-                  className="mt-8 inline-flex h-auto min-h-11 w-full items-center justify-center rounded-full bg-[#6366F1] px-4 py-2 text-center text-sm font-medium text-white transition duration-200 hover:bg-[#4F46E5]"
-                >
-                  Empezar Prueba Gratis de 7 Días (luego 19 €/mes)
-                </Link>
-              </article>
+            <p className="mt-2 max-w-2xl text-slate-600">Tres planes, de menos a más servicios y citas. Los tres incluyen 7 días gratis, página con tu marca y anticipos.</p>
+            <div className="mt-8 grid gap-4 lg:grid-cols-3">
+              {PLANS.map((plan) => {
+                const highlighted = plan.key === "pro";
+                const items = [
+                  `Hasta ${plan.maxServices} servicios`,
+                  `${formatCount(plan.maxBookingsPerMonth)} citas al mes`,
+                  "Página de reservas con tu marca",
+                  "Anticipos confirmados por Stripe",
+                ];
+                return (
+                  <article
+                    key={plan.key}
+                    className={highlighted ? "rounded-3xl border border-[#6366F1] bg-[#0F172A] p-6 text-white shadow-lg" : "rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"}
+                  >
+                    <h3 className="text-lg font-semibold">{plan.name}</h3>
+                    <p className={`mt-2 text-sm ${highlighted ? "text-slate-300" : "text-slate-600"}`}>{plan.audience}</p>
+                    <p className="mt-4 text-4xl font-semibold tracking-tight">
+                      {formatMonthly(plan.priceCents)}
+                      <span className={`text-base font-medium ${highlighted ? "text-slate-300" : "text-slate-500"}`}>/mes</span>
+                    </p>
+                    <p className={`mt-2 text-sm ${highlighted ? "text-indigo-200" : "text-slate-500"}`}>Prueba gratuita de 7 días</p>
+                    <ul className={`mt-6 space-y-3 text-sm ${highlighted ? "text-slate-200" : "text-slate-700"}`}>
+                      {items.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <Check className={`mt-0.5 size-4 shrink-0 ${highlighted ? "text-indigo-300" : "text-[#6366F1]"}`} />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link
+                      href={`/register?plan=${plan.key}`}
+                      className="mt-8 inline-flex h-auto min-h-11 w-full items-center justify-center rounded-full bg-[#6366F1] px-4 py-2 text-center text-sm font-medium text-white transition duration-200 hover:bg-[#4F46E5]"
+                    >
+                      Empezar Prueba Gratis de 7 Días (luego {formatMonthly(plan.priceCents)}/mes)
+                    </Link>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -296,6 +315,8 @@ export function LandingPage() {
             <Link href="/aviso-legal" className="transition-colors hover:text-[#0F172A]">Aviso legal</Link>
             <Link href="/privacidad" className="transition-colors hover:text-[#0F172A]">Privacidad</Link>
             <Link href="/cookies" className="transition-colors hover:text-[#0F172A]">Cookies</Link>
+            <Link href="/condiciones" className="transition-colors hover:text-[#0F172A]">Condiciones</Link>
+            <Link href="/encargado" className="transition-colors hover:text-[#0F172A]">Encargado</Link>
           </nav>
           <p>Español</p>
         </div>

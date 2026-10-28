@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAvailableSlots } from "@/lib/availability";
+import { slotsForDay } from "@/lib/availability";
 import { toErrorResponse } from "@/server/http";
 import { requireTenant } from "@/server/tenants";
 
@@ -12,8 +12,8 @@ export async function GET(request: Request, context: Context) {
     const url = new URL(request.url);
     const serviceId = url.searchParams.get("serviceId") ?? "";
     const date = url.searchParams.get("date") ?? "";
-    const slots = await getAvailableSlots(tenant.id, serviceId, date);
-    return NextResponse.json({ slots });
+    const day = await slotsForDay(tenant.id, serviceId, date);
+    return NextResponse.json(day);
   } catch (error) {
     return toErrorResponse(error);
   }

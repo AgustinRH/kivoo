@@ -13,13 +13,13 @@ import {
 import { Field } from "@/components/field";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { NICHE_LABEL, NICHE_SUMMARY, slugify } from "@/lib/format";
-import { NICHES, isNicheName, type CreatedTenant, type NicheName } from "@/lib/types";
+import { PUBLIC_NICHES, isPublicNiche, type CreatedTenant, type PublicNicheName } from "@/lib/types";
 
 export function CreateTenantForm({ onCreated }: { onCreated: (tenant: CreatedTenant) => void }) {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const [niche, setNiche] = useState<NicheName>("PET");
+  const [niche, setNiche] = useState<PublicNicheName>("BARBER");
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#1F4D3A");
   const [secondaryColor, setSecondaryColor] = useState("#F4F7F2");
@@ -85,14 +85,14 @@ export function CreateTenantForm({ onCreated }: { onCreated: (tenant: CreatedTen
         <Select
           value={niche}
           onValueChange={(value) => {
-            if (isNicheName(value)) setNiche(value);
+            if (isPublicNiche(value)) setNiche(value);
           }}
         >
           <SelectTrigger className="w-full">
             <SelectValue placeholder="Elige un nicho" />
           </SelectTrigger>
           <SelectContent>
-            {NICHES.map((item) => (
+            {PUBLIC_NICHES.map((item) => (
               <SelectItem key={item} value={item}>
                 {NICHE_LABEL[item]}
               </SelectItem>

@@ -105,7 +105,7 @@ export const DEMO_TENANTS: readonly DemoTenant[] = [
   {
     slug: "bruma",
     name: "Bruma",
-    niche: "SALON",
+    niche: "BARBER",
     adminKey: "bruma-dev-key",
     primaryColor: "#3B2A2F",
     secondaryColor: "#F7F1EA",

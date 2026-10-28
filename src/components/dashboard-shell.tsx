@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { formatMonthly, planByKey } from "@/lib/plans";
 import { trialHasEnded } from "@/lib/subscription";
 import type { AdminTenant } from "@/lib/types";
 
@@ -38,6 +39,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [slug]);
+
+  async function openPortal() {
+    setBillingPending(true);
+    setBillingError(null);
+    try {
+      const result = await apiFetch<{ url: string }>(`/api/tenants/${slug}/billing/portal`, {
+        method: "POST",
+        body: JSON.stringify({ returnTo: `/dashboard/${slug}/settings` }),
+      });
+      window.location.assign(result.url);
+    } catch (caught) {
+      setBillingError(caught instanceof ApiClientError ? caught.message : "No se pudo abrir el portal");
+      setBillingPending(false);
+    }
+  }
 
   async function reactivate() {
     setBillingPending(true);
@@ -100,24 +116,35 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 trialEndsAt: tenant.trialEndsAt ? new Date(tenant.trialEndsAt) : null,
               })
                 ? "Tu prueba gratuita ha terminado y la suscripción no está activa. Las citas nuevas están bloqueadas."
-                : "Para crear citas, activa la prueba gratuita de 7 días. Después son 19 €/mes."}
+                : `Para crear citas, activa la prueba gratuita de 7 días. Después son ${formatMonthly((planByKey(tenant.planKey) ?? planByKey("pro"))?.priceCents ?? 1900)}/mes.`}
             </p>
             {billingError ? <p className="mt-2 text-destructive">{billingError}</p> : null}
-            <button
-              type="button"
-              onClick={() => void reactivate()}
-              disabled={billingPending}
-              className="mt-2 rounded-full bg-[#6366F1] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {billingPending
-                ? "Abriendo Stripe…"
-                : trialHasEnded({
-                    subscriptionStatus: tenant.subscriptionStatus,
-                    trialEndsAt: tenant.trialEndsAt ? new Date(tenant.trialEndsAt) : null,
-                  })
-                  ? "Reactivar suscripción"
-                  : "Empezar prueba gratis"}
-            </button>
+            {tenant.hasStripeCustomer && tenant.subscriptionStatus !== "CANCELED" ? (
+              <button
+                type="button"
+                onClick={() => void openPortal()}
+                disabled={billingPending}
+                className="mt-2 rounded-full bg-[#6366F1] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {billingPending ? "Abriendo Stripe…" : "Gestionar suscripción"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void reactivate()}
+                disabled={billingPending}
+                className="mt-2 rounded-full bg-[#6366F1] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {billingPending
+                  ? "Abriendo Stripe…"
+                  : trialHasEnded({
+                      subscriptionStatus: tenant.subscriptionStatus,
+                      trialEndsAt: tenant.trialEndsAt ? new Date(tenant.trialEndsAt) : null,
+                    })
+                    ? "Reactivar suscripción"
+                    : "Empezar prueba gratis"}
+              </button>
+            )}
           </div>
         ) : null}
         {children}

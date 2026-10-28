@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+
+export type CalendarDayState = "open" | "closed" | "vacation" | "past" | "window";
 
 function isoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -17,9 +19,13 @@ function startOfToday(): Date {
 export function DateCalendar({
   value,
   onChange,
+  dayState = {},
+  onMonthChange,
 }: {
   value: string;
   onChange: (date: string) => void;
+  dayState?: Record<string, CalendarDayState>;
+  onMonthChange?: (month: string) => void;
 }) {
   const initial = value ? new Date(`${value}T12:00:00`) : new Date();
   const [cursor, setCursor] = useState(() => new Date(initial.getFullYear(), initial.getMonth(), 1));
@@ -30,6 +36,11 @@ export function DateCalendar({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const today = isoDate(startOfToday());
   const label = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" }).format(cursor);
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+
+  useEffect(() => {
+    onMonthChange?.(monthKey);
+  }, [monthKey, onMonthChange]);
 
   const cells: Array<string | null> = [
     ...Array.from({ length: mondayIndex }, () => null),
@@ -60,7 +71,9 @@ export function DateCalendar({
               type="button"
               size="sm"
               variant={day === value ? "default" : "ghost"}
-              disabled={day < today}
+              disabled={day < today || isUnavailable(dayState[day])}
+              title={dayTitle(dayState[day])}
+              aria-label={dayLabel(day, dayState[day])}
               onClick={() => onChange(day)}
             >
               {Number(day.slice(-2))}
@@ -72,4 +85,22 @@ export function DateCalendar({
       </div>
     </div>
   );
+}
+
+function isUnavailable(state: CalendarDayState | undefined): boolean {
+  return state === "closed" || state === "vacation" || state === "window" || state === "past";
+}
+
+function dayTitle(state: CalendarDayState | undefined): string | undefined {
+  if (state === "closed") return "Cerrado";
+  if (state === "vacation") return "Vacaciones";
+  if (state === "window") return "Fuera de la agenda";
+  if (state === "past") return "Día pasado";
+  return undefined;
+}
+
+function dayLabel(day: string, state: CalendarDayState | undefined): string {
+  const title = dayTitle(state);
+  const number = String(Number(day.slice(-2)));
+  return title ? `${number}, ${title}` : number;
 }

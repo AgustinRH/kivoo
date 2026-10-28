@@ -67,6 +67,10 @@ export function zonedDateTime(date: string, time: string): Date {
   return instant;
 }
 
+export function todayInBusinessZone(now = new Date()): string {
+  return madridDate(now);
+}
+
 export function madridDate(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: BUSINESS_ZONE,
@@ -86,6 +90,23 @@ export function madridTime(date: Date): string {
   const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
   const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
   return `${hour === "24" ? "00" : hour}:${minute}`;
+}
+
+export function addCalendarDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return next.toISOString().slice(0, 10);
+}
+
+export function datesBetween(from: string, to: string): string[] {
+  if (!isDateInput(from) || !isDateInput(to) || from > to) return [];
+  const dates: string[] = [];
+  let cursor = from;
+  while (cursor <= to && dates.length <= 93) {
+    dates.push(cursor);
+    cursor = addCalendarDays(cursor, 1);
+  }
+  return dates;
 }
 
 export function weekdayIndex(date: string): number {

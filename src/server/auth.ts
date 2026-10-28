@@ -1,7 +1,7 @@
 import { generateAdminKey, hashAdminKey, verifyAdminKey } from "@/server/admin-key";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
-import { DEFAULT_OPENING_HOURS } from "@/lib/time";
+import { planByKey } from "@/lib/plans";
 import type { SessionPayload } from "@/lib/session-token";
 import type { LoginInput, RegisterInput } from "@/lib/validators";
 
@@ -30,15 +30,19 @@ export async function registerBusiness(input: RegisterInput) {
       if (existingEmail) throw new ApiError(409, "Ya hay una cuenta con ese email", "EMAIL_TAKEN");
       const existingSlug = await tx.tenant.findUnique({ where: { slug: input.slug } });
       if (existingSlug) throw new ApiError(409, "Esa dirección ya está ocupada", "SLUG_TAKEN");
+      const plan = planByKey(input.plan);
+      if (!plan) throw new ApiError(400, "Elige un plan", "PLAN");
       const tenant = await tx.tenant.create({
         data: {
           name: input.name,
           slug: input.slug,
           niche: input.niche,
           adminKeyHash,
-          planKey: "pro",
+          planKey: plan.key,
+          maxServices: plan.maxServices,
+          maxBookingsPerMonth: plan.maxBookingsPerMonth,
           subscriptionStatus: "INCOMPLETE",
-          availability: { create: DEFAULT_OPENING_HOURS },
+          ...(input.hours.days.length ? { availability: { create: input.hours.days } } : {}),
         },
       });
       const user = await tx.user.create({

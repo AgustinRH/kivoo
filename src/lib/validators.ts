@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { NICHES, type NicheName } from "@/lib/types";
+import { PLAN_KEYS } from "@/lib/plans";
+import { NICHES, PUBLIC_NICHES, SUBSCRIPTION_STATUSES, type NicheName } from "@/lib/types";
 
 const hexColor = z
   .string()
@@ -46,6 +47,33 @@ const tattooFieldsSchema = z.object({
   style: z.string().trim().min(1, "Indica el estilo").max(80),
   referenceImageUrl: optionalUrl,
   isTouchUp: z.boolean(),
+  isPiercing: z.boolean(),
+});
+
+const aestheticsFieldsSchema = z.object({
+  treatmentArea: z.string().trim().min(1, "Indica qué quieres hacer").max(80),
+  lookNotes: optionalText(500),
+  isFirstVisit: z.boolean(),
+});
+
+const photoFieldsSchema = z.object({
+  sessionKind: z.string().trim().min(1, "Indica el tipo de sesión").max(80),
+  peopleCount: z.number().int().min(1).max(500).optional(),
+  locationNotes: optionalText(500),
+  referenceImageUrl: optionalUrl,
+});
+
+const trainingFieldsSchema = z.object({
+  goal: z.string().trim().min(1, "Indica el objetivo").max(120),
+  level: z.string().trim().min(1, "Indica el nivel").max(80),
+  isFirstSession: z.boolean(),
+});
+
+const detailingFieldsSchema = z.object({
+  vehicle: z.string().trim().min(1, "Indica el vehículo").max(80),
+  vehicleSize: z.string().trim().min(1, "Indica el tamaño").max(40),
+  workArea: z.string().trim().min(1, "Indica el trabajo").max(80),
+  isFirstVisit: z.boolean(),
 });
 
 const educationFieldsSchema = z.object({
@@ -64,8 +92,13 @@ const salonFieldsSchema = z.object({
 });
 
 const customFieldSchemas = {
-  PET: petFieldsSchema,
+  AESTHETICS: aestheticsFieldsSchema,
+  BARBER: salonFieldsSchema,
   TATTOO: tattooFieldsSchema,
+  PHOTO: photoFieldsSchema,
+  TRAINING: trainingFieldsSchema,
+  DETAILING: detailingFieldsSchema,
+  PET: petFieldsSchema,
   EDUCATION: educationFieldsSchema,
   SALON: salonFieldsSchema,
 } as const;
@@ -92,7 +125,7 @@ export const createTenantSchema = z
   })
   .superRefine((value, ctx) => {
     if (
-      ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies"].includes(
+      ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita"].includes(
         value.slug,
       )
     ) {
@@ -101,13 +134,54 @@ export const createTenantSchema = z
   });
 
 const reservedSlug = (slug: string) =>
-  ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies"].includes(slug);
+  ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita"].includes(slug);
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("El email no es válido"),
   password: z.string().min(1, "Escribe la contraseña").max(200),
   next: z.string().max(200).optional(),
 });
+
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa una hora HH:MM");
+
+const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha tiene que ser YYYY-MM-DD");
+
+export const openingHoursSchema = z
+  .object({
+    days: z
+      .array(
+        z.object({
+          dayOfWeek: z.number().int().min(0).max(6),
+          startTime: clockTime,
+          endTime: clockTime,
+        }),
+      )
+      .max(21),
+  })
+  .superRefine((value, ctx) => {
+    const names = ["el domingo", "el lunes", "el martes", "el miércoles", "el jueves", "el viernes", "el sábado"];
+    const byDay = new Map<number, Array<{ startTime: string; endTime: string }>>();
+    for (const day of value.days) {
+      if (day.startTime >= day.endTime) {
+        ctx.addIssue({ code: "custom", message: "La hora de fin tiene que ser posterior a la de inicio" });
+      }
+      const ranges = byDay.get(day.dayOfWeek) ?? [];
+      ranges.push(day);
+      byDay.set(day.dayOfWeek, ranges);
+    }
+    for (const [dayOfWeek, ranges] of byDay) {
+      if (ranges.length > 3) {
+        ctx.addIssue({ code: "custom", message: `En ${names[dayOfWeek]} caben como máximo 3 tramos` });
+      }
+      const sorted = [...ranges].sort((left, right) => left.startTime.localeCompare(right.startTime));
+      for (let index = 1; index < sorted.length; index += 1) {
+        if (sorted[index].startTime < sorted[index - 1].endTime) {
+          ctx.addIssue({ code: "custom", message: `En ${names[dayOfWeek]} hay tramos que se solapan` });
+          break;
+        }
+      }
+    }
+  });
 
 export const registerSchema = z
   .object({
@@ -121,13 +195,94 @@ export const registerSchema = z
       .toLowerCase()
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones")
       .max(48),
-    niche: z.enum(NICHES),
+    niche: z.enum(PUBLIC_NICHES),
+    plan: z.enum(PLAN_KEYS),
+    hours: openingHoursSchema,
   })
   .superRefine((value, ctx) => {
     if (reservedSlug(value.slug)) {
       ctx.addIssue({ code: "custom", path: ["slug"], message: "Esa dirección está reservada" });
     }
   });
+
+const optionalLogo = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .optional()
+  .transform((value) => (value ? value : null))
+  .superRefine((value, ctx) => {
+    if (!value) return;
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        ctx.addIssue({ code: "custom", message: "La URL debe usar http o https" });
+      }
+    } catch {
+      ctx.addIssue({ code: "custom", message: "URL no válida" });
+    }
+  });
+
+export const adminCreateTenantSchema = z
+  .object({
+    ownerName: z.string().trim().min(2, "El nombre es demasiado corto").max(80),
+    email: z.string().trim().toLowerCase().email("El email no es válido"),
+    password: z.string().min(8, "La contraseña necesita al menos 8 caracteres").max(200),
+    name: z.string().trim().min(2, "El nombre del negocio es demasiado corto").max(80),
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones")
+      .max(48),
+    niche: z.enum(PUBLIC_NICHES),
+    plan: z.enum(PLAN_KEYS),
+    hours: openingHoursSchema,
+    depositsEnabled: z.boolean(),
+    subscriptionStatus: z.enum(["ACTIVE", "TRIALING"]),
+    trialEndsAt: z.string().datetime().nullable(),
+  })
+  .superRefine((value, ctx) => {
+    if (reservedSlug(value.slug)) {
+      ctx.addIssue({ code: "custom", path: ["slug"], message: "Esa dirección está reservada" });
+    }
+    if (value.subscriptionStatus === "TRIALING" && !value.trialEndsAt) {
+      ctx.addIssue({ code: "custom", path: ["trialEndsAt"], message: "Indica cuándo termina la prueba" });
+    }
+  });
+
+export const adminUpdateTenantSchema = z
+  .object({
+    name: z.string().trim().min(2, "El nombre del negocio es demasiado corto").max(80),
+    niche: z.enum(NICHES),
+    depositsEnabled: z.boolean(),
+    logoUrl: optionalLogo,
+    primaryColor: hexColor,
+    secondaryColor: hexColor,
+    accentColor: hexColor,
+    maxServices: z.number().int().min(1).max(500),
+    maxBookingsPerMonth: z.number().int().min(1).max(100_000),
+    subscriptionStatus: z.enum(SUBSCRIPTION_STATUSES),
+    trialEndsAt: z.string().datetime().nullable(),
+    ownerName: z.string().trim().min(2, "El nombre es demasiado corto").max(80),
+    ownerEmail: z.string().trim().toLowerCase().email("El email no es válido"),
+    ownerPassword: z.string().max(200).optional(),
+    planKey: z.enum(PLAN_KEYS),
+  })
+  .superRefine((value, ctx) => {
+    const password = value.ownerPassword?.trim() ?? "";
+    if (password && password.length < 8) {
+      ctx.addIssue({ code: "custom", path: ["ownerPassword"], message: "La contraseña necesita al menos 8 caracteres" });
+    }
+    if (value.subscriptionStatus === "TRIALING" && !value.trialEndsAt) {
+      ctx.addIssue({ code: "custom", path: ["trialEndsAt"], message: "Indica cuándo termina la prueba" });
+    }
+  });
+
+export const adminDeleteTenantSchema = z.object({
+  confirmSlug: z.string().trim().min(1),
+});
 
 export const createServiceSchema = z
   .object({
@@ -159,8 +314,6 @@ export const createBookingSchema = z.object({
   notes: optionalText(1000),
 });
 
-const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa una hora HH:MM");
-
 export const checkoutSchema = z.object({
   tenantId: z.string().trim().min(1),
   serviceId: z.string().trim().min(1),
@@ -174,35 +327,82 @@ export const checkoutSchema = z.object({
 });
 
 export const updateBookingStatusSchema = z.object({
-  status: z.enum(["CANCELLED", "COMPLETED"]),
+  status: z.enum(["CANCELLED", "COMPLETED", "NO_SHOW"]),
 });
+
+export const walkInBookingSchema = z.object({
+  serviceId: z.string().trim().min(1),
+  customerName: z.string().trim().min(2, "Escribe el nombre").max(80),
+  customerPhone: optionalText(30),
+  date: civilDate,
+  time: clockTime,
+  notes: optionalText(1000),
+});
+
+export const tenantSettingsSchema = z
+  .object({
+    name: z.string().trim().min(2, "El nombre del negocio es demasiado corto").max(80),
+    logoUrl: optionalLogo,
+    primaryColor: hexColor,
+    secondaryColor: hexColor,
+    accentColor: hexColor,
+    depositsEnabled: z.boolean(),
+    minNoticeMinutes: z.number().int().min(0).max(10_080),
+    bookingWindowDays: z.number().int().min(1).max(365),
+    slotIntervalMinutes: z.number().int().min(5).max(240),
+    currentPassword: z.string().max(200).optional(),
+    newPassword: z.string().max(200).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const next = value.newPassword?.trim() ?? "";
+    if (!next) return;
+    if (next.length < 8) {
+      ctx.addIssue({ code: "custom", path: ["newPassword"], message: "La contraseña necesita al menos 8 caracteres" });
+    }
+    if (!(value.currentPassword?.trim())) {
+      ctx.addIssue({ code: "custom", path: ["currentPassword"], message: "Escribe la contraseña actual" });
+    }
+  });
 
 export const updateServiceSchema = createServiceSchema;
 
-export const availabilitySchema = z
+export const availabilitySchema = openingHoursSchema;
+
+export const closureRangeSchema = z
   .object({
-    days: z
-      .array(
-        z.object({
-          dayOfWeek: z.number().int().min(0).max(6),
-          startTime: clockTime,
-          endTime: clockTime,
-        }),
-      )
-      .max(7),
+    from: civilDate,
+    to: civilDate,
+    kind: z.enum(["CLOSED", "VACATION"]),
+    note: z.string().trim().max(160).optional(),
   })
   .superRefine((value, ctx) => {
-    const seen = new Set<number>();
-    for (const day of value.days) {
-      if (seen.has(day.dayOfWeek)) {
-        ctx.addIssue({ code: "custom", message: "Hay un día repetido" });
-      }
-      seen.add(day.dayOfWeek);
-      if (day.startTime >= day.endTime) {
-        ctx.addIssue({ code: "custom", message: "La hora de fin tiene que ser posterior a la de inicio" });
-      }
+    if (value.from > value.to) {
+      ctx.addIssue({ code: "custom", path: ["to"], message: "La fecha de fin tiene que ser el mismo día o posterior" });
     }
   });
+
+export const deleteClosuresSchema = z.object({
+  dates: z.array(civilDate).min(1).max(92),
+});
+
+export const timeBlockSchema = z
+  .object({
+    date: civilDate,
+    startTime: clockTime,
+    endTime: clockTime,
+    note: z.string().trim().max(160).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.startTime >= value.endTime) {
+      ctx.addIssue({ code: "custom", path: ["endTime"], message: "La hora de fin tiene que ser posterior a la de inicio" });
+    }
+  });
+
+export const deleteTimeBlocksSchema = z.object({
+  ids: z.array(z.string().trim().min(1).max(40)).min(1).max(40),
+});
+
+export const cancelTokenSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{8,80}$/, "El enlace no es válido");
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -210,5 +410,13 @@ export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+export type WalkInBookingInput = z.infer<typeof walkInBookingSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 export type AvailabilityInput = z.infer<typeof availabilitySchema>;
+export type ClosureRangeInput = z.infer<typeof closureRangeSchema>;
+export type DeleteClosuresInput = z.infer<typeof deleteClosuresSchema>;
+export type TimeBlockInput = z.infer<typeof timeBlockSchema>;
+export type DeleteTimeBlocksInput = z.infer<typeof deleteTimeBlocksSchema>;
+export type AdminCreateTenantInput = z.infer<typeof adminCreateTenantSchema>;
+export type AdminUpdateTenantInput = z.infer<typeof adminUpdateTenantSchema>;
+export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;

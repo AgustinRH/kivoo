@@ -1,12 +1,14 @@
 import { Prisma } from "@prisma/client";
+import { randomBytes } from "node:crypto";
 import { ApiError } from "@/server/http";
 import { toBookingDto, toBookingReceipt } from "@/server/mappers";
 import { db, prisma } from "@/server/prisma";
 import { getStripe } from "@/server/stripe";
 import { assertSubscriptionActive, monthStart, requireTenant, requireTenantAdmin } from "@/server/tenants";
-import { getAvailableSlots } from "@/lib/availability";
-import { madridDate, madridTime } from "@/lib/time";
-import { parseCustomFields, type CreateBookingInput } from "@/lib/validators";
+import { getAvailableSlots, slotOnDate } from "@/lib/availability";
+import { claimOfferedSlot, lockTenant } from "@/server/slot-guard";
+import { addCalendarDays, madridDate, madridTime, todayInBusinessZone } from "@/lib/time";
+import { parseCustomFields, type CreateBookingInput, type WalkInBookingInput } from "@/lib/validators";
 
 export async function listBookings(slug: string, request: Request) {
   const tenant = await requireTenantAdmin(slug, request);
@@ -29,7 +31,7 @@ export async function listBookings(slug: string, request: Request) {
           : {}),
       },
       include: { service: { select: { name: true, currency: true } } },
-      orderBy: { startsAt: "desc" },
+      orderBy: { startsAt: date ? "asc" : "desc" },
     }),
   );
   const filtered = date
@@ -38,12 +40,19 @@ export async function listBookings(slug: string, request: Request) {
   return filtered.map(toBookingDto);
 }
 
+export function newCancelToken(): string {
+  return randomBytes(18).toString("base64url");
+}
+
 export async function getBookingReceipt(slug: string, bookingId: string) {
   const tenant = await requireTenant(slug);
   const booking = await db(() =>
     prisma.booking.findFirst({
       where: { id: bookingId, tenantId: tenant.id },
-      include: { service: { select: { name: true, currency: true } } },
+      include: {
+        service: { select: { name: true, currency: true } },
+        tenant: { select: { name: true } },
+      },
     }),
   );
   if (!booking) throw new ApiError(404, "No existe esa reserva", "NOT_FOUND");
@@ -82,16 +91,7 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
       }
 
       const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60_000);
-      const overlap = await tx.booking.findFirst({
-        where: {
-          serviceId: service.id,
-          status: { in: ["PENDING", "CONFIRMED"] },
-          startsAt: { lt: endsAt },
-          endsAt: { gt: startsAt },
-        },
-        select: { id: true },
-      });
-      if (overlap) throw new ApiError(409, "Ese horario ya está ocupado", "SLOT_TAKEN");
+      await claimOfferedSlot(tx, tenant.id, service.id, startsAt);
 
       const chargeDeposit = tenant.depositsEnabled && service.depositCents > 0;
       return tx.booking.create({
@@ -108,6 +108,7 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
           depositCents: chargeDeposit ? service.depositCents : 0,
           depositStatus: chargeDeposit ? "PENDING" : "NOT_REQUIRED",
           notes: input.notes,
+          cancelToken: newCancelToken(),
         },
         include: { service: { select: { name: true, currency: true } } },
       });
@@ -156,11 +157,77 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
   };
 }
 
+export async function createWalkIn(slug: string, request: Request, input: WalkInBookingInput) {
+  const tenant = await requireTenantAdmin(slug, request);
+  assertSubscriptionActive(tenant);
+  const today = todayInBusinessZone();
+  if (input.date < today) {
+    throw new ApiError(400, "Elige hoy o un día posterior", "INVALID_DATE");
+  }
+  if (input.date > addCalendarDays(today, 365)) {
+    throw new ApiError(400, "La fecha queda demasiado lejos", "INVALID_DATE");
+  }
+
+  const booking = await db(() =>
+    prisma.$transaction(async (tx) => {
+      await lockTenant(tx, tenant.id);
+      const service = await tx.service.findFirst({
+        where: { id: input.serviceId, tenantId: tenant.id, isActive: true },
+      });
+      if (!service) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
+
+      const monthlyBookingCount = await tx.booking.count({
+        where: {
+          tenantId: tenant.id,
+          createdAt: { gte: monthStart() },
+          status: { not: "CANCELLED" },
+        },
+      });
+      if (monthlyBookingCount >= tenant.maxBookingsPerMonth) {
+        throw new ApiError(403, "Se alcanzó el límite mensual de reservas del plan", "PLAN_LIMIT");
+      }
+
+      const { startsAt, endsAt } = slotOnDate(input.date, input.time, service.durationMinutes);
+      const overlap = await tx.booking.findFirst({
+        where: {
+          tenantId: tenant.id,
+          status: { in: ["PENDING", "CONFIRMED"] },
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+        },
+        select: { id: true },
+      });
+      if (overlap) throw new ApiError(409, "A esa hora ya hay alguien en la lista", "SLOT_TAKEN");
+
+      return tx.booking.create({
+        data: {
+          tenantId: tenant.id,
+          serviceId: service.id,
+          customerName: input.customerName,
+          customerPhone: input.customerPhone,
+          startsAt,
+          endsAt,
+          status: "CONFIRMED",
+          customFields: {},
+          depositCents: 0,
+          depositStatus: "NOT_REQUIRED",
+          notes: input.notes,
+          walkIn: true,
+          cancelToken: newCancelToken(),
+        },
+        include: { service: { select: { name: true, currency: true } } },
+      });
+    }),
+  );
+
+  return toBookingDto(booking);
+}
+
 export async function updateBookingStatus(
   slug: string,
   bookingId: string,
   request: Request,
-  status: "CANCELLED" | "COMPLETED",
+  status: "CANCELLED" | "COMPLETED" | "NO_SHOW",
 ) {
   const tenant = await requireTenantAdmin(slug, request);
   const booking = await db(() =>
@@ -170,8 +237,8 @@ export async function updateBookingStatus(
     }),
   );
   if (!booking) throw new ApiError(404, "No existe esa reserva", "NOT_FOUND");
-  if (booking.status === "CANCELLED" && status === "COMPLETED") {
-    throw new ApiError(409, "Una reserva cancelada no se puede completar", "INVALID_STATUS");
+  if (booking.status === "CANCELLED" && status !== "CANCELLED") {
+    throw new ApiError(409, "Una reserva cancelada no se puede cambiar", "INVALID_STATUS");
   }
   const updated = await db(() =>
     prisma.booking.update({

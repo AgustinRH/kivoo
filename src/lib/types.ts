@@ -1,9 +1,21 @@
-export const NICHES = ["PET", "TATTOO", "EDUCATION", "SALON"] as const;
+export const PUBLIC_NICHES = ["AESTHETICS", "BARBER", "TATTOO", "PHOTO", "TRAINING", "DETAILING"] as const;
+
+export const NICHES = [...PUBLIC_NICHES, "PET", "EDUCATION", "SALON"] as const;
+
+export type PublicNicheName = (typeof PUBLIC_NICHES)[number];
 
 export type NicheName = (typeof NICHES)[number];
 
+export const SUBSCRIPTION_STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE", "CANCELED", "INCOMPLETE"] as const;
+
+export type SubscriptionStatusName = (typeof SUBSCRIPTION_STATUSES)[number];
+
 export function isNicheName(value: string | null): value is NicheName {
   return value !== null && (NICHES as readonly string[]).includes(value);
+}
+
+export function isPublicNiche(value: string | null): value is PublicNicheName {
+  return value !== null && (PUBLIC_NICHES as readonly string[]).includes(value);
 }
 
 export type PublicTenant = {
@@ -18,15 +30,44 @@ export type PublicTenant = {
   depositsEnabled: boolean;
 };
 
-export type AdminTenant = PublicTenant & {
+export type BookingRules = {
+  minNoticeMinutes: number;
+  bookingWindowDays: number;
+  slotIntervalMinutes: number;
+};
+
+export type AdminTenant = PublicTenant & BookingRules & {
   subscriptionStatus: string;
   planKey: string;
   trialEndsAt: string | null;
   bookingsOpen: boolean;
+  hasStripeCustomer: boolean;
   maxServices: number;
   maxBookingsPerMonth: number;
   serviceCount: number;
   monthlyBookingCount: number;
+};
+
+export type ManagedTenant = {
+  id: string;
+  name: string;
+  slug: string;
+  niche: NicheName;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  depositsEnabled: boolean;
+  planKey: string;
+  subscriptionStatus: SubscriptionStatusName;
+  trialEndsAt: string | null;
+  bookingsOpen: boolean;
+  hasStripeCustomer: boolean;
+  maxServices: number;
+  maxBookingsPerMonth: number;
+  serviceCount: number;
+  bookingCount: number;
+  owner: { name: string; email: string } | null;
 };
 
 export type ServiceDto = {
@@ -57,8 +98,9 @@ export type DepositStatusName =
 export type BookingDto = {
   id: string;
   customerName: string;
-  customerEmail: string;
+  customerEmail: string | null;
   customerPhone: string | null;
+  walkIn: boolean;
   startsAt: string;
   endsAt: string;
   status: BookingStatusName;
@@ -81,6 +123,8 @@ export type BookingReceipt = {
   depositCents: number;
   currency: string;
   serviceName: string;
+  cancelToken: string;
+  tenantName: string;
 };
 
 export type CreatedTenant = PublicTenant & {

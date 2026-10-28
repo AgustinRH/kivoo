@@ -138,7 +138,7 @@ export function BookingPanel() {
         <div className="mx-auto flex w-full max-w-5xl items-center gap-4">
           {tenant.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={tenant.logoUrl} alt="" className="size-12 rounded-lg object-cover" />
+            <img src={tenant.logoUrl} alt="" referrerPolicy="no-referrer" className="size-12 rounded-lg bg-white object-contain" />
           ) : (
             <span className="flex size-12 items-center justify-center rounded-lg bg-white/15 text-lg">
               {tenant.name.slice(0, 1)}

@@ -7,6 +7,7 @@ import { BookingStatusBadge, DepositStatusBadge } from "@/components/status-badg
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { buildIcs, googleCalendarUrl } from "@/lib/calendar-file";
 import { formatCents, formatDateTime } from "@/lib/format";
 import type { BookingReceipt } from "@/lib/types";
 
@@ -66,6 +67,30 @@ export function SuccessScreen() {
                 <DepositStatusBadge status={booking.depositStatus} />
               </div>
               {booking.depositCents > 0 ? <p>Anticipo {formatCents(booking.depositCents, booking.currency)}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  nativeButton={false}
+                  render={
+                    <a
+                      href={googleCalendarUrl(calendarEvent(booking, slug))}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                >
+                  Añadir a Google Calendar
+                </Button>
+                <Button type="button" variant="outline" onClick={() => downloadIcs(booking, slug)}>
+                  Descargar cita (.ics)
+                </Button>
+              </div>
+              {booking.status === "PENDING" || booking.status === "CONFIRMED" ? (
+                <Button nativeButton={false} render={<Link href={`/cita/${booking.cancelToken}`} />} variant="outline">
+                  Anular esta cita
+                </Button>
+              ) : null}
             </>
           ) : null}
           {slug ? (
@@ -77,4 +102,23 @@ export function SuccessScreen() {
       </Card>
     </main>
   );
+}
+
+function calendarEvent(booking: BookingReceipt, slug: string) {
+  const place = booking.tenantName || slug;
+  const title = `${booking.serviceName} en ${place}`;
+  const description = `Cita en ${place}.`;
+  return { title, startsAt: booking.startsAt, endsAt: booking.endsAt, description };
+}
+
+function downloadIcs(booking: BookingReceipt, slug: string) {
+  const event = calendarEvent(booking, slug);
+  const file = buildIcs({ id: booking.id, ...event });
+  const blob = new Blob([file], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "cita-kivoo.ics";
+  link.click();
+  URL.revokeObjectURL(url);
 }

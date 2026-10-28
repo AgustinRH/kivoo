@@ -2,10 +2,13 @@
 // Stack: Next.js (App Router), TypeScript, Prisma, Stripe.
 //
 // Contrato de Booking.customFields según Tenant.niche:
-//   pet:       { petName, species, breed?, weightKg?, behaviorNotes? }
-//   tattoo:    { bodyPlacement, sizeCm, style, referenceImageUrl?, isTouchUp }
-//   education: { studentName, level, subject, groupSize?, materials? }
-//   salon:     { hairLength, hairType, colorNotes?, isFirstVisit }
+//   aesthetics: { treatmentArea, lookNotes?, isFirstVisit }
+//   barber:     { hairLength, hairType, colorNotes?, isFirstVisit }
+//   tattoo:     { bodyPlacement, sizeCm, style, referenceImageUrl?, isTouchUp, isPiercing }
+//   photo:      { sessionKind, peopleCount?, locationNotes?, referenceImageUrl? }
+//   training:   { goal, level, isFirstSession }
+//   detailing:  { vehicle, vehicleSize, workArea, isFirstVisit }
+//   pet, education y salon siguen válidos para negocios ya creados.
 //
 // El cobro del anticipo se confirma solo en backend (Stripe webhooks),
 // actualizando depositStatus y stripePaymentIntentId.
@@ -20,10 +23,15 @@ datasource db {
 }
 
 enum Niche {
-  PET       @map("pet")
-  TATTOO    @map("tattoo")
-  EDUCATION @map("education")
-  SALON     @map("salon")
+  AESTHETICS @map("aesthetics")
+  BARBER     @map("barber")
+  TATTOO     @map("tattoo")
+  PHOTO      @map("photo")
+  TRAINING   @map("training")
+  DETAILING  @map("detailing")
+  PET        @map("pet")
+  EDUCATION  @map("education")
+  SALON      @map("salon")
 }
 
 enum SubscriptionStatus {
@@ -57,6 +65,11 @@ enum UserRole {
   CLIENT       @map("client")
 }
 
+enum ClosureKind {
+  CLOSED   @map("closed")
+  VACATION @map("vacation")
+}
+
 /// Organización cliente del SaaS. Aísla servicios, reservas, marca y plan.
 model Tenant {
   id   String @id @default(cuid())
@@ -82,10 +95,18 @@ model Tenant {
   maxServices          Int                @default(50)
   maxBookingsPerMonth  Int                @default(1000)
   depositsEnabled      Boolean            @default(true)
+  /// Minutos de antelación para reservar. 0 deja reservar hasta que empieza el hueco.
+  minNoticeMinutes     Int                @default(0)
+  /// Días por delante que admite la página pública, contando hoy.
+  bookingWindowDays    Int                @default(90)
+  /// Minutos entre el inicio de las horas que se ofrecen. Si la cita dura más, la siguiente sale al terminar más este tramo.
+  slotIntervalMinutes  Int                @default(30)
 
   services     Service[]
   bookings     Booking[]
   availability Availability[]
+  closures     Closure[]
+  timeBlocks   TimeBlock[]
   users        User[]
 
   createdAt DateTime @default(now())
@@ -127,8 +148,10 @@ model Booking {
   service   Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
 
   customerName  String
-  customerEmail String
+  customerEmail String?
   customerPhone String?
+  /// Alta hecha en el local, sin reserva online ni anticipo.
+  walkIn        Boolean @default(false)
 
   startsAt DateTime
   endsAt   DateTime
@@ -143,6 +166,9 @@ model Booking {
 
   notes String? @db.Text
 
+  /// Enlace público para que el cliente anule la cita. No sirve para entrar al panel.
+  cancelToken String @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -152,7 +178,7 @@ model Booking {
   @@map("bookings")
 }
 
-/// Jornada semanal del negocio. dayOfWeek: 0 domingo … 6 sábado. Horas en Europa/Madrid.
+/// Tramo semanal del negocio. Un día puede tener varios. dayOfWeek: 0 domingo … 6 sábado. Horas en Europa/Madrid.
 model Availability {
   id        String @id @default(cuid())
   tenantId  String
@@ -161,9 +187,37 @@ model Availability {
   startTime String @db.VarChar(5)
   endTime   String @db.VarChar(5)
 
-  @@unique([tenantId, dayOfWeek])
+  @@unique([tenantId, dayOfWeek, startTime])
   @@index([tenantId])
   @@map("availability")
+}
+
+/// Día civil cerrado, aparte del horario semanal. date es YYYY-MM-DD en Europe/Madrid.
+model Closure {
+  id       String      @id @default(cuid())
+  tenantId String
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date     String      @db.VarChar(10)
+  kind     ClosureKind
+  note     String?     @db.VarChar(160)
+
+  @@unique([tenantId, date])
+  @@index([tenantId, date])
+  @@map("closures")
+}
+
+/// Horas bloqueadas de un día concreto, sin cambiar el horario semanal.
+model TimeBlock {
+  id        String  @id @default(cuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date      String  @db.VarChar(10)
+  startTime String  @db.VarChar(5)
+  endTime   String  @db.VarChar(5)
+  note      String? @db.VarChar(160)
+
+  @@index([tenantId, date])
+  @@map("time_blocks")
 }
 
 /// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. SUPER_ADMIN no tiene tenant.

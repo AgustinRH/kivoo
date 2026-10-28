@@ -2,7 +2,7 @@
 
 Multi-tenant booking software for businesses that lose the slot when a client does not show up.
 
-Each business gets a public booking page, a private agenda, and a deposit that becomes paid only after Stripe confirms the charge. A long service can require a deposit. A short visit can be booked for free. The same agenda enforces both.
+Each business gets a public page at `kivoo.pro/{slug}`, a private agenda, and a deposit that becomes paid only after Stripe confirms the charge. A long service can require a deposit. A short visit can be booked for free. The same agenda enforces both. The interface is in Spanish.
 
 **Live product:** [kivoo.pro](https://kivoo.pro)
 
@@ -12,14 +12,15 @@ A missed color appointment, tattoo session, or studio rental is an empty hour th
 
 ## What it does
 
-- Publishes a branded booking page at `/{slug}` with services, duration, and open slots.
-- Holds a weekly schedule in `Europe/Madrid` and offers only slots that fit the service duration.
-- Creates a booking that stays pending when a deposit is required, and confirmed immediately when it is not.
-- Confirms, fails, or refunds a deposit from signed Stripe webhooks. The browser never marks a payment as paid.
-- Gives the owner an agenda, service editor, opening hours, and settings, scoped to their own business.
-- Sells one plan, Kivoo Pro at €19 per month, with a 7-day trial started through Stripe Checkout.
-
-The marketing site speaks to aesthetics, barbershops, tattoo studios, photographers, trainers, and vehicle detailing. Booking forms currently collect niche-specific fields for pets, tattoo, education, and hair salons.
+- Publishes a branded page at `/{slug}` with the logo, the business colors, the services, and the weekly hours. `/{slug}/book/{serviceId}` is the booking form. `/t/{slug}` redirects to the current page.
+- Holds a weekly schedule in `Europe/Madrid`. A day can have up to three ranges, so a split shift such as 09:00–14:00 and 17:00–20:00 is a normal week. A new business starts Monday to Friday, 09:00–18:00.
+- Closes a whole date as closed or on vacation, and blocks a slice of one date, without rewriting the weekly template.
+- Offers only slots that fit the service before closing time. The owner chooses the step between offered times. A longer appointment moves the next offer to when it ends, plus that step.
+- Creates a booking that stays pending when a deposit is required, and confirmed immediately when it is not. The public summary says “seña a pagar ahora” and “resto en el local”, or “sin pago por adelantado”.
+- Confirms, fails, or refunds a deposit from signed Stripe webhooks. The browser never marks a payment as paid. Cancelling a booking does not refund a deposit that was already paid.
+- Lets the client add the visit to Google Calendar or download an `.ics` file, and cancel a future pending or confirmed visit at `/cita/{token}`.
+- Gives the owner an agenda for the day, a walk-in form for people who arrive at the shop, service editing, hours, and settings. The agenda shows today’s count, expected revenue for the month, and how full the month is.
+- Sells three monthly plans, Esencial, Pro, and Estudio, each with its own service and booking limits and a 7-day trial. Deposits are available on every plan.
 
 ## Engineering decisions
 
@@ -27,13 +28,15 @@ These are the parts worth reading in the code.
 
 **Payments are confirmed on the server.** Checkout creates a pending booking and a Stripe Checkout Session. `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`, and `charge.refunded` are verified with the webhook signature. The handler also checks the tenant, the amount received, and the currency before it writes `PAID`. A mismatch is logged and left unpaid.
 
-**Tenants cannot read each other.** A session cookie carries the user id, role, and `tenantId`. Dashboard queries filter by that id. A business owner who opens another slug is sent back to their own dashboard, and the API returns 403. A super admin can open any business.
+**Two people cannot take the same hour.** Creating a public booking locks the tenant row, rebuilds the offered slots inside that transaction, and rejects a time that is no longer free. Overlap is across the whole business: one person occupies the chair for every service. A walk-in does not have to land on the public grid, and it is still rejected when it overlaps someone who is already booked.
 
-**Access is role-based.** `SUPER_ADMIN`, `TENANT_OWNER`, and `CLIENT` are enforced before the page renders. `/dashboard` requires an owner or a super admin. `/super-admin` requires a super admin. Everyone else is redirected to `/login`. Sessions are JWTs in an `HttpOnly` cookie.
+**Tenants cannot read each other.** A session cookie carries the user id, role, and `tenantId`. Dashboard queries filter by that id. A business owner who opens another slug is sent back to their own dashboard, and the API returns 403. A super admin can open any business and can create or edit one by hand.
 
-**The subscription state comes from Stripe.** Registration opens a Checkout Session in subscription mode with a 7-day trial. `customer.subscription.created` and `customer.subscription.updated` write `trialEndsAt` and the status. The plan becomes `ACTIVE` only when Stripe reports an active subscription at €19. An expired trial that is not active blocks new bookings and shows a reactivation notice.
+**Access is role-based.** `SUPER_ADMIN`, `TENANT_OWNER`, and `CLIENT` are enforced before the page renders. `/dashboard` requires an owner or a super admin. `/super-admin` requires a super admin. Everyone else is redirected to `/login`. Sessions are JWTs in an `HttpOnly` cookie. The public cancel link is not a login.
 
-**Niche data stays validated.** Each booking stores `customFields` as JSON. Zod schemas differ by niche, so a salon booking cannot be saved with a pet record.
+**The subscription state comes from Stripe.** Registration opens Checkout in subscription mode for the chosen plan, with a 7-day trial. Subscription webhooks write the customer, the subscription, the trial end, and the plan limits. The plan becomes `ACTIVE` only when Stripe reports an active subscription whose price is one of the three EUR monthly amounts. An unknown amount is left unchanged. An expired trial that is not active blocks new bookings, including walk-ins.
+
+**Niche data stays validated.** Each online booking stores `customFields` as JSON. Zod schemas differ by trade. New businesses use one of the six public trades. Older pet, education, and salon records remain valid.
 
 ## Stack
 
@@ -62,7 +65,7 @@ flowchart LR
   session --> db
 ```
 
-A request under `/dashboard` never trusts a tenant id sent by the browser. The id comes from the session. Public booking routes stay unauthenticated and only expose active services.
+A request under `/dashboard` never trusts a tenant id sent by the browser. The id comes from the session. Public booking routes stay unauthenticated and only expose active services, open slots, weekly hours, and the month calendar.
 
 The longer write-up is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -70,12 +73,13 @@ The longer write-up is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```text
 src/app/(auth)          Login and business registration
-src/app/[tenantSlug]    Public booking page
+src/app/[tenantSlug]    Public business page and booking form
+src/app/cita            Client cancellation by token
 src/app/dashboard       Owner agenda, services, hours, settings
 src/app/super-admin     Cross-tenant administration
 src/app/api             Bookings, checkout, auth, and Stripe webhooks
 src/server              Prisma access, tenancy checks, payment handlers
-src/lib                 Slot engine, validators, session token
+src/lib                 Slot engine, plans, validators, session token
 prisma                  Schema, migrations, and demo seed
 ```
 
@@ -92,9 +96,11 @@ Fill in at least:
 
 - `AUTH_SECRET` — 32 or more random characters
 - `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` — optional account created by the seed
-- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — test keys
-- `STRIPE_PRO_PRICE_ID` — a recurring EUR price of 1900 cents per month
+- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` — test keys
+- `STRIPE_PRO_PRICE_ID` — the existing recurring EUR price of 1900 cents per month
 - `NEXT_PUBLIC_APP_URL` — the public origin, used for Checkout return URLs
+
+Esencial (€9, 5 services, 80 bookings) and Estudio (€39, 50 services, 1000 bookings) are resolved in Stripe from their own monthly prices. Pro stays on `STRIPE_PRO_PRICE_ID` so the portal can switch plans. Each plan is a separate Stripe product, because the portal rejects two monthly prices on the same product.
 
 Then:
 
@@ -124,7 +130,11 @@ Stripe webhooks during development can be forwarded to `/api/stripe/webhook` or 
 
 Secrets stay in `.env`, which is gitignored. `.env.example` lists the variable names and nothing else. Do not commit Stripe keys, webhook secrets, or `AUTH_SECRET`.
 
-Deposit and subscription states are written from verified webhook events. Client redirects are not treated as proof of payment.
+Deposit and subscription states are written from verified webhook events. Client redirects are not treated as proof of payment. The cancel token identifies one booking. It does not open the dashboard, and it is not written into the calendar file.
+
+## Not in this version
+
+Transactional email, Google or Clerk sign-in, and the legal identity of the operator are not wired up. The cookie page describes the session cookie. Privacy, terms, and the processor agreement are drafts, and the legal notice is waiting for that identity. Stripe stays in test mode until that notice is filled in.
 
 ## Author
 

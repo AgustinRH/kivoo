@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import type { SubscriptionStatus } from "@prisma/client";
-import { PRO_CURRENCY, PRO_PRICE_CENTS } from "@/lib/subscription";
+import { planByPrice } from "@/lib/plans";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 
@@ -23,7 +23,6 @@ export async function rememberSubscriptionCheckout(session: Stripe.Checkout.Sess
       data: {
         ...(stripeCustomerId ? { stripeCustomerId } : {}),
         ...(subscriptionId ? { stripeSubscriptionId: subscriptionId } : {}),
-        planKey: "pro",
       },
     }),
   );
@@ -44,11 +43,14 @@ export async function syncSubscription(subscription: Stripe.Subscription): Promi
           },
         }),
   );
-  if (!tenant) throw new ApiError(500, "El negocio de la suscripción todavía no existe", "TENANT_NOT_READY");
+  if (!tenant) {
+    if (subscription.status === "canceled" || subscription.status === "incomplete_expired") return;
+    throw new ApiError(500, "El negocio de la suscripción todavía no existe", "TENANT_NOT_READY");
+  }
 
   const price = subscription.items.data[0]?.price;
-  const priceMatches = price?.unit_amount === PRO_PRICE_CENTS && price.currency.toLowerCase() === PRO_CURRENCY;
-  const status = mapStatus(subscription, priceMatches);
+  const plan = planByPrice(price?.unit_amount, price?.currency);
+  const status = mapStatus(subscription, plan !== null);
   if (!status) return;
 
   await db(() =>
@@ -59,7 +61,13 @@ export async function syncSubscription(subscription: Stripe.Subscription): Promi
         stripeSubscriptionId: subscription.id,
         ...(stripeCustomerId ? { stripeCustomerId } : {}),
         ...(subscription.trial_end ? { trialEndsAt: new Date(subscription.trial_end * 1000) } : {}),
-        planKey: "pro",
+        ...(plan
+          ? {
+              planKey: plan.key,
+              maxServices: plan.maxServices,
+              maxBookingsPerMonth: plan.maxBookingsPerMonth,
+            }
+          : {}),
       },
     }),
   );
@@ -75,7 +83,7 @@ function mapStatus(subscription: Stripe.Subscription, priceMatches: boolean): Su
       return "TRIALING";
     case "active":
       if (!priceMatches) {
-        console.error("La suscripción activa no es el plan Pro de 19 €", {
+        console.error("La suscripción activa no coincide con un plan de Kivoo", {
           id: subscription.id,
           amount: subscription.items.data[0]?.price.unit_amount,
           currency: subscription.items.data[0]?.price.currency,

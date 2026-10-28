@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { getAvailableSlots, slotOnDate } from "@/lib/availability";
+import { claimOfferedSlot } from "@/server/slot-guard";
+import { newCancelToken } from "@/server/bookings";
 import { appUrl } from "@/lib/app-url";
 import { parseCustomFields, type CheckoutInput } from "@/lib/validators";
 import { toBookingReceipt } from "@/server/mappers";
@@ -38,16 +40,7 @@ export async function startCheckout(input: CheckoutInput) {
       }
 
       const { startsAt, endsAt } = slotOnDate(input.date, input.timeSlot, service.durationMinutes);
-      const overlap = await tx.booking.findFirst({
-        where: {
-          serviceId: service.id,
-          status: { in: ["PENDING", "CONFIRMED"] },
-          startsAt: { lt: endsAt },
-          endsAt: { gt: startsAt },
-        },
-        select: { id: true },
-      });
-      if (overlap) throw new ApiError(409, "Ese horario ya está ocupado", "SLOT_TAKEN");
+      await claimOfferedSlot(tx, tenant.id, service.id, startsAt);
 
       const chargeDeposit = tenant.depositsEnabled && service.depositCents > 0;
       return tx.booking.create({
@@ -64,6 +57,7 @@ export async function startCheckout(input: CheckoutInput) {
           depositCents: chargeDeposit ? service.depositCents : 0,
           depositStatus: chargeDeposit ? "PENDING" : "NOT_REQUIRED",
           notes: input.notes,
+          cancelToken: newCancelToken(),
         },
         include: { service: { select: { name: true, currency: true } } },
       });
@@ -86,7 +80,7 @@ export async function startCheckout(input: CheckoutInput) {
     const session = await getStripe().checkout.sessions.create(
       {
         mode: "payment",
-        customer_email: booking.customerEmail,
+        customer_email: booking.customerEmail ?? undefined,
         client_reference_id: booking.id,
         metadata: { bookingId: booking.id, tenantId: booking.tenantId },
         payment_intent_data: {

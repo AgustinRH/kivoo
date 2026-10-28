@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { applySessionCookie } from "@/server/auth-cookie";
 import { registerBusiness, sessionFromUser } from "@/server/auth";
-import { createProCheckout } from "@/server/billing";
+import { createPlanCheckout } from "@/server/billing";
 import { ApiError, readJson, toErrorResponse } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { signSession } from "@/lib/session-token";
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const { user, tenant } = await registerBusiness(input);
     let checkoutUrl: string;
     try {
-      checkoutUrl = await createProCheckout(tenant, user.email);
+      checkoutUrl = await createPlanCheckout(tenant, user.email, tenant.planKey);
     } catch (error) {
       await db(() => prisma.tenant.delete({ where: { id: tenant.id } })).catch(() => undefined);
       throw error;

@@ -1,0 +1,2 @@
+ALTER TABLE "bookings" ALTER COLUMN "customerEmail" DROP NOT NULL;
+ALTER TABLE "bookings" ADD COLUMN "walkIn" BOOLEAN NOT NULL DEFAULT false;

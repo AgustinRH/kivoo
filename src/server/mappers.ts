@@ -10,6 +10,7 @@ import type {
 
 type BookingWithService = Booking & {
   service: Pick<Service, "name" | "currency">;
+  tenant?: { name: string };
 };
 
 export function toPublicTenant(tenant: Tenant): PublicTenant {
@@ -36,6 +37,10 @@ export function toAdminTenant(
     planKey: tenant.planKey,
     trialEndsAt: tenant.trialEndsAt?.toISOString() ?? null,
     bookingsOpen: subscriptionAcceptsBookings(tenant),
+    hasStripeCustomer: Boolean(tenant.stripeCustomerId),
+    minNoticeMinutes: tenant.minNoticeMinutes,
+    bookingWindowDays: tenant.bookingWindowDays,
+    slotIntervalMinutes: tenant.slotIntervalMinutes,
     maxServices: tenant.maxServices,
     maxBookingsPerMonth: tenant.maxBookingsPerMonth,
     serviceCount: counts.serviceCount,
@@ -62,6 +67,7 @@ export function toBookingDto(booking: BookingWithService): BookingDto {
     customerName: booking.customerName,
     customerEmail: booking.customerEmail,
     customerPhone: booking.customerPhone,
+    walkIn: booking.walkIn,
     startsAt: booking.startsAt.toISOString(),
     endsAt: booking.endsAt.toISOString(),
     status: booking.status,
@@ -86,5 +92,7 @@ export function toBookingReceipt(booking: BookingWithService): BookingReceipt {
     depositCents: booking.depositCents,
     currency: booking.service.currency,
     serviceName: booking.service.name,
+    cancelToken: booking.cancelToken,
+    tenantName: booking.tenant?.name ?? "",
   };
 }

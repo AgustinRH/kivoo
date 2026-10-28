@@ -1,17 +1,35 @@
 import type { BookingStatusName, DepositStatusName, NicheName } from "@/lib/types";
 
 export const NICHE_LABEL: Record<NicheName, string> = {
+  AESTHETICS: "Estética, uñas y pestañas",
+  BARBER: "Barberías y peluquerías",
+  TATTOO: "Estudios de tatuaje y piercing",
+  PHOTO: "Fotógrafos de estudio y eventos",
+  TRAINING: "Entrenadores personales y fisioterapia",
+  DETAILING: "Detailing y mantenimiento de vehículos",
   PET: "Mascotas",
-  TATTOO: "Tatuaje",
   EDUCATION: "Educación",
   SALON: "Peluquería",
 };
 
 export const NICHE_SUMMARY: Record<NicheName, string> = {
+  AESTHETICS: "Las reservas piden la zona, cómo lo quiere y si es la primera visita.",
+  BARBER: "Las reservas piden largo, tipo de pelo, notas de color y si es la primera visita.",
+  TATTOO: "Las reservas piden zona, tamaño, estilo, referencia, si es un retoque y si es un piercing.",
+  PHOTO: "Las reservas piden el tipo de sesión, las personas, el lugar y una referencia.",
+  TRAINING: "Las reservas piden el objetivo, el nivel y si es la primera sesión.",
+  DETAILING: "Las reservas piden el vehículo, el tamaño, el trabajo y si es la primera visita.",
   PET: "Las reservas piden mascota, especie, raza, peso y notas de comportamiento.",
-  TATTOO: "Las reservas piden zona, tamaño, estilo, referencia y si es un retoque.",
   EDUCATION: "Las reservas piden alumno, nivel, materia, tamaño del grupo y materiales.",
   SALON: "Las reservas piden largo, tipo de pelo, notas de color y si es la primera visita.",
+};
+
+export const SUBSCRIPTION_LABEL: Record<string, string> = {
+  TRIALING: "En prueba",
+  ACTIVE: "Activa",
+  PAST_DUE: "Pago atrasado",
+  CANCELED: "Cancelada",
+  INCOMPLETE: "Sin confirmar",
 };
 
 export const BOOKING_STATUS_LABEL: Record<BookingStatusName, string> = {

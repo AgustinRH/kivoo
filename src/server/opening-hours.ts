@@ -1,5 +1,5 @@
 import { db, prisma } from "@/server/prisma";
-import { requireTenantAdmin } from "@/server/tenants";
+import { requireTenant, requireTenantAdmin } from "@/server/tenants";
 import type { AvailabilityInput } from "@/lib/validators";
 
 export type OpeningHour = {
@@ -13,7 +13,22 @@ export async function listOpeningHours(slug: string, request: Request): Promise<
   const rows = await db(() =>
     prisma.availability.findMany({
       where: { tenantId: tenant.id },
-      orderBy: { dayOfWeek: "asc" },
+      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+    }),
+  );
+  return rows.map((row) => ({
+    dayOfWeek: row.dayOfWeek,
+    startTime: row.startTime,
+    endTime: row.endTime,
+  }));
+}
+
+export async function listPublicHours(slug: string): Promise<OpeningHour[]> {
+  const tenant = await requireTenant(slug);
+  const rows = await db(() =>
+    prisma.availability.findMany({
+      where: { tenantId: tenant.id },
+      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
     }),
   );
   return rows.map((row) => ({
