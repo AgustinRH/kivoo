@@ -122,6 +122,14 @@ The business page reads the public tenant, the active services, and `GET /api/te
 
 The container is a multi-stage Node 24 build with `output: "standalone"`. On start, `scripts/start.sh` runs `prisma migrate deploy` and then `node server.js`. The image does not contain `.env`. Runtime secrets are injected by the host.
 
+## Search
+
+`src/app/robots.ts` allows `/` and disallows the dashboard, super admin, API, login, registration, success page, cancel links, and `/*/book/`. `src/app/sitemap.ts` is built on each request from businesses whose subscription can take bookings and that have at least one active service.
+
+A business page is rendered on the server. Its `<title>`, description, canonical URL, and JSON-LD (the trade’s schema.org type, opening hours, and service prices) are in the HTML before any client fetch. The booking form stays out of the index. So do the panel, the cancel token, and the receipt.
+
+The home page describes Kivoo as a website and a software application, with the three monthly prices. It does not invent an address or a legal identity.
+
 ## What is intentionally out of the client
 
 - Marking a deposit paid, or refunding one because the client cancelled.

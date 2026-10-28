@@ -1,5 +1,12 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { CancelBooking } from "@/components/cancel-booking";
+import { PRIVATE_ROBOTS } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "Tu cita",
+  robots: PRIVATE_ROBOTS,
+};
 
 export default function CancelBookingPage() {
   return (

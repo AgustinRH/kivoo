@@ -3,8 +3,9 @@ import Link from "next/link";
 import { LegalDocument, LegalSection } from "@/components/legal-document";
 
 export const metadata: Metadata = {
-  title: "Condiciones · Kivoo",
+  title: "Condiciones",
   description: "Borrador de las condiciones de los planes de Kivoo.",
+  alternates: { canonical: "/condiciones" },
 };
 
 export default function CondicionesPage() {

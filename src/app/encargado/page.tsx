@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { LegalDocument, LegalSection } from "@/components/legal-document";
 
 export const metadata: Metadata = {
-  title: "Encargado del tratamiento · Kivoo",
+  title: "Encargado del tratamiento",
   description: "Borrador del contrato de encargado para las reservas de cada negocio.",
+  alternates: { canonical: "/encargado" },
 };
 
 export default function EncargadoPage() {

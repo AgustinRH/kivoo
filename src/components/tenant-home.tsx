@@ -1,63 +1,20 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { NICHE_LABEL, formatCents, formatDuration, foregroundFor } from "@/lib/format";
 import { WEEKDAYS } from "@/lib/time";
 import type { PublicTenant, ServiceDto } from "@/lib/types";
 
 type HourRow = { dayOfWeek: number; startTime: string; endTime: string };
 
-export function TenantHome() {
-  const params = useParams<{ tenantSlug: string }>();
-  const slug = params.tenantSlug ?? "";
-  const [tenant, setTenant] = useState<PublicTenant | null>(null);
-  const [services, setServices] = useState<ServiceDto[]>([]);
-  const [hours, setHours] = useState<HourRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!slug) return;
-    let active = true;
-    void Promise.all([
-      apiFetch<PublicTenant>(`/api/tenants/${slug}`),
-      apiFetch<{ services: ServiceDto[] }>(`/api/tenants/${slug}/services`),
-      apiFetch<{ days: HourRow[] }>(`/api/tenants/${slug}/hours`),
-    ])
-      .then(([nextTenant, nextServices, nextHours]) => {
-        if (!active) return;
-        setTenant(nextTenant);
-        setServices(nextServices.services);
-        setHours(nextHours.days);
-        setError(null);
-        setLoadedSlug(slug);
-      })
-      .catch((caught: unknown) => {
-        if (!active) return;
-        setTenant(null);
-        setError(caught instanceof ApiClientError ? caught.message : "No se pudo cargar el espacio");
-        setLoadedSlug(slug);
-      });
-    return () => {
-      active = false;
-    };
-  }, [slug]);
-
-  if (slug && loadedSlug !== slug) {
-    return <p className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Cargando el espacio…</p>;
-  }
-  if (!tenant) {
-    return (
-      <p role="alert" className="mx-auto max-w-5xl px-4 py-10 text-sm text-destructive">
-        {error ?? "No existe ese espacio"}
-      </p>
-    );
-  }
-
+export function TenantHome({
+  tenant,
+  services,
+  hours,
+}: {
+  tenant: PublicTenant;
+  services: ServiceDto[];
+  hours: HourRow[];
+}) {
   const ink = foregroundFor(tenant.primaryColor);
   const accentInk = foregroundFor(tenant.accentColor);
   const week = WEEKDAYS.map((day) => ({
@@ -76,7 +33,7 @@ export function TenantHome() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={tenant.logoUrl}
-                alt=""
+                alt={`Logo de ${tenant.name}`}
                 referrerPolicy="no-referrer"
                 className="size-20 rounded-2xl bg-white object-contain p-1 shadow-sm"
               />
@@ -121,7 +78,7 @@ export function TenantHome() {
                     nativeButton={false}
                     className="w-fit"
                     style={{ backgroundColor: tenant.accentColor, color: accentInk }}
-                    render={<Link href={`/${slug}/book/${service.id}`} />}
+                    render={<Link href={`/${tenant.slug}/book/${service.id}`} />}
                   >
                     Reservar
                   </Button>

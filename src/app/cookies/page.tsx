@@ -3,8 +3,9 @@ import Link from "next/link";
 import { LegalDocument, LegalSection } from "@/components/legal-document";
 
 export const metadata: Metadata = {
-  title: "Cookies · Kivoo",
+  title: "Cookies",
   description: "Cookie de sesión que usa Kivoo para mantener el acceso al panel.",
+  alternates: { canonical: "/cookies" },
 };
 
 export default function CookiesPage() {

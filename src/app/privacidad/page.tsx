@@ -3,8 +3,9 @@ import Link from "next/link";
 import { LegalDocument, LegalSection } from "@/components/legal-document";
 
 export const metadata: Metadata = {
-  title: "Privacidad · Kivoo",
+  title: "Privacidad",
   description: "Borrador de la información sobre los datos que trata Kivoo.",
+  alternates: { canonical: "/privacidad" },
 };
 
 export default function PrivacidadPage() {

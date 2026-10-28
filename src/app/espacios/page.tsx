@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { HomeScreen } from "@/components/home-screen";
+import { PRIVATE_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Espacios · Kivoo",
+  title: "Tu espacio",
   description: "Crea tu espacio en Kivoo o abre el panel con la clave de administración.",
+  robots: PRIVATE_ROBOTS,
 };
 
 export default function EspaciosPage() {

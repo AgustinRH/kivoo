@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import { appUrl } from "@/lib/app-url";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/seo";
 import "./globals.css";
 
 const sans = Geist({
@@ -17,12 +18,28 @@ const mono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: appUrl(),
-  title: "Kivoo",
-  description: "Kivoo, reservas multi-tenant con anticipos confirmados por Stripe.",
+  applicationName: "Kivoo",
+  title: {
+    default: SITE_TITLE,
+    template: "%s · Kivoo",
+  },
+  description: SITE_DESCRIPTION,
   openGraph: {
     siteName: "Kivoo",
     type: "website",
     locale: "es_ES",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
   },
 };
 

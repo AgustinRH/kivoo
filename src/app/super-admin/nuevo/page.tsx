@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AdminCreateForm } from "@/components/admin-create-form";
 
-export const metadata: Metadata = { title: "Añadir negocio · Kivoo" };
+export const metadata: Metadata = { title: "Añadir negocio" };
 
 export default function NewTenantPage() {
   return (

@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDocument, LegalSection } from "@/components/legal-document";
 
-export const metadata: Metadata = { title: "Aviso legal · Kivoo" };
+export const metadata: Metadata = {
+  title: "Aviso legal",
+  description: "Aviso legal de Kivoo. La identidad del operador se publicará antes de activar los cobros reales.",
+  alternates: { canonical: "/aviso-legal" },
+};
 
 export default function AvisoLegalPage() {
   return (

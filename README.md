@@ -69,6 +69,12 @@ A request under `/dashboard` never trusts a tenant id sent by the browser. The i
 
 The longer write-up is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Search
+
+Public pages are meant to be found. The home page and each business page at `/{slug}` ship a title, a description, a canonical URL, and JSON-LD in the first HTML response. `robots.txt` allows those pages and blocks the panel, the login, the booking form, and the cancel link. `sitemap.xml` lists the home page, the legal pages, and every business that can take bookings and has an active service.
+
+Google does not index a site because the files exist. The property still has to be added in Search Console and the sitemap submitted there. Indexing takes time after that.
+
 ## Project layout
 
 ```text

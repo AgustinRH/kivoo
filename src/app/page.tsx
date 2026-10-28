@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
 import { LandingPage } from "@/components/landing-page";
+import { SITE_DESCRIPTION, SITE_TITLE, siteJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Kivoo",
-  description:
-    "Agenda online para estética, barberías, tatuaje, fotografía, entreno y detailing. Seña en citas largas y reservas gratis en las rápidas, confirmadas por Stripe.",
+  title: { absolute: SITE_TITLE },
+  description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { url: "/" },
+  openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION, url: "/" },
 };
 
 export default function HomePage() {
-  return <LandingPage />;
+  return (
+    <>
+      <JsonLd data={siteJsonLd()} />
+      <LandingPage />
+    </>
+  );
 }
