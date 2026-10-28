@@ -1,0 +1,106 @@
+- Proyecto: SaaS de Reservas y Gestión de Depósitos/Anticipos.
+- Stack: Next.js (App Router), Tailwind CSS, TypeScript, Prisma ORM, Stripe.
+- Directrices:
+  1. Escribe siempre código con tipado estricto en TypeScript.
+  2. Utiliza componentes modulares de Shadcn UI y Tailwind CSS.
+  3. Asegúrate de incluir el manejo de errores en todas las rutas de API y llamadas a la base de datos.
+  4. La lógica de cobros debe validarse siempre en el backend mediante Stripe Webhooks.
+
+  Actúa como un arquitecto de software experto en Next.js y TypeScript. Vamos a desarrollar el núcleo de un SaaS multi-tenant llamado 'Kivoo' enfocado en la gestión de reservas con depósito previo para múltiples nichos (mascotas, tatuadores, profesores y peluquerías).
+
+Por favor, crea la estructura inicial de la base de datos utilizando Prisma ORM (`schema.prisma`) con los siguientes modelos interconectados:
+
+1. Tenant (Inquilino / Negocio):
+   - id, name, slug (para subdominios), niche (enum: PETS, TATTOO, EDUCATION, BARBER/HAIR), customTheme (colores/estilo), createdAt.
+2. Service (Servicios ofrecidos por el negocio):
+   - id, tenantId, title, description, durationMinutes, price (precio total), depositRequired (importe de la seña/depósito).
+3. Availability (Horarios de disponibilidad):
+   - id, tenantId, dayOfWeek (0-6), startTime, endTime.
+4. Booking (Citas y reservas de los clientes final):
+   - id, tenantId, serviceId, clientName, clientEmail, clientPhone, bookingDate, startTime, status (PENDING, CONFIRMED, CANCELLED), stripePaymentIntentId, depositPaid (Boolean).
+
+Asegúrate de que el esquema relacione correctamente cada modelo con su respectivo Tenant, usando tipos estrictos en TypeScript y preparando las relaciones para consultas eficientes.
+
+Continuemos con el desarrollo de Kivoo. Ahora necesitamos implementar la lógica de disponibilidad y la integración del pago del depósito con Stripe.
+
+Por favor, crea los siguientes archivos y funciones en TypeScript para Next.js (App Router):
+
+1. /lib/availability.ts:
+   - Una función 'getAvailableSlots(tenantId, serviceId, date)' que consulte el esquema de Prisma.
+   - Debe obtener la disponibilidad configurada para ese día de la semana y las reservas activas (CONFIRMED/PENDING).
+   - Debe calcular y devolver un array de horarios disponibles (ej. ["09:00", "10:00", "11:30"]) dividiendo la jornada en bloques según la duración del servicio ('durationMinutes').
+
+2. /app/api/checkout/route.ts:
+   - Un endpoint POST que reciba los datos de la reserva (tenantId, serviceId, clientName, clientEmail, date, timeSlot).
+   - Debe verificar que el hueco sigue libre.
+   - Debe crear una reserva en la base de datos con estado PENDING.
+   - Debe inicializar un Checkout Session o PaymentIntent con Stripe por el importe de 'depositRequired' del servicio, incluyendo en los 'metadata' el bookingId y tenantId.
+
+3. /app/api/webhooks/stripe/route.ts:
+   - Un endpoint POST para capturar el evento 'checkout.session.completed' de Stripe.
+   - Al recibir la confirmación del pago, debe actualizar el estado del Booking en Prisma a CONFIRMED y marcar 'depositPaid' como true.
+
+Asegúrate de incluir tipado estricto en TypeScript, manejo de errores robusto y validaciones de datos.
+
+Continuemos con Kivoo. Ahora necesitamos crear la interfaz de usuario pública para que los clientes finales realicen una reserva y paguen el depósito.
+
+Por favor, crea los siguientes componentes y páginas en Next.js (App Router):
+
+1. /app/[tenantSlug]/page.tsx:
+   - Una página dinámica que identifique al negocio por su 'tenantSlug' en la URL.
+   - Debe mostrar la información del negocio (nombre, nicho) y una lista de los servicios disponibles prestados por ese 'tenant'.
+
+2. /app/[tenantSlug]/book/[serviceId]/page.tsx:
+   - Una página de reserva para un servicio específico que contenga:
+     a) Un selector de fecha (calendario).
+     b) Un componente visual que consulte la API de disponibilidad para mostrar los huecos horarios libres ('timeSlots') disponibles en esa fecha.
+     c) Un formulario para captar los datos del cliente (nombre, email y teléfono).
+     d) Un botón de confirmación que envíe los datos al endpoint '/api/checkout' y redirija al usuario al flujo de pago de Stripe Checkout.
+
+3. /app/success/page.tsx:
+   - Una página sencilla de éxito ("¡Reserva confirmada!") que agradezca al cliente y le muestre los detalles de su cita tras completar el pago en Stripe.
+
+Utiliza Tailwind CSS para un diseño limpio, moderno, *responsive* (adaptado a móviles) y profesional. Asegúrate de manejar estados de carga y errores claros para el usuario.
+
+Continuemos con el desarrollo de Kivoo. Ahora necesitamos construir el panel de administración privado (Dashboard) para que los negocios gestionen su agenda, servicios y horarios.
+
+Por favor, crea las siguientes páginas y componentes dentro de '/app/dashboard':
+
+1. /app/dashboard/layout.tsx:
+   - Un layout con una barra lateral (Sidebar) de navegación limpia que incluya enlaces a: "Inicio / Agenda", "Servicios", "Horarios" y "Configuración".
+
+2. /app/dashboard/page.tsx (Vista de Agenda y Citas):
+   - Una vista principal que consulte la base de datos de Prisma para mostrar las reservas del negocio (filtrables por fecha o estado: CONFIRMED, PENDING, CANCELLED).
+   - Debe mostrar detalles clave de cada cita: nombre del cliente, teléfono, email, servicio contratado, hora y si el depósito de Stripe ha sido pagado.
+   - Incluye una opción rápida para cancelar o marcar como completada una cita.
+
+3. /app/dashboard/services/page.tsx (Gestión de Servicios):
+   - Un panel CRUD para que el profesional cree, edite o elimine los servicios que ofrece.
+   - Formularios para definir: Título, Descripción, Duración (minutos), Precio total (€) y Depósito requerido (€).
+
+4. /app/dashboard/availability/page.tsx (Configuración de Horarios):
+   - Una interfaz sencilla para marcar qué días de la semana abre el negocio (Lunes a Domingo) y definir las horas de inicio y fin de cada jornada (ej. Lunes de 09:00 a 18:00).
+
+Utiliza componentes de Tailwind CSS con un diseño profesional, limpio y centrado en la usabilidad. Maneja estados de carga, confirmaciones de edición y alertas de éxito.
+
+Finalicemos la configuración de Kivoo para su despliegue en producción en nuestro VPS de Hetzner usando Coolify.
+
+Por favor, crea y revisa los siguientes archivos de configuración:
+
+1. /Dockerfile:
+   - Crea un Dockerfile multi-etapa (multi-stage build) optimizado para Next.js (Standalone output).
+   - Debe instalar dependencias, ejecutar 'prisma generate', construir el proyecto ('npm run build') y exponer el puerto 3000 para producción de forma eficiente y ligera.
+
+2. /next.config.js:
+   - Configura 'output: "standalone"' para reducir drásticamente el tamaño de la imagen Docker y acelerar el despliegue.
+
+3. /.env.example:
+   - Un archivo de ejemplo con todas las variables de entorno necesarias para que el sistema funcione en producción:
+     a) DATABASE_URL (para PostgreSQL)
+     b) NEXTAUTH_SECRET / CLERK_SECRET_KEY
+     c) STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET y NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+     d) RESEND_API_KEY
+     e) NEXT_PUBLIC_APP_URL (ej. https://kivoo.app)
+
+4. /scripts/postbuild.sh (o actualización de package.json):
+   - Asegúrate de incluir un script de inicio que ejecute las migraciones de Prisma ('npx prisma migrate deploy') automáticamente antes de arrancar el servidor en producción.

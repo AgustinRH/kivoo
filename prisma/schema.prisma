@@ -1,0 +1,184 @@
+// SaaS de reservas multi-tenant y gestión de depósitos/anticipos.
+// Stack: Next.js (App Router), TypeScript, Prisma, Stripe.
+//
+// Contrato de Booking.customFields según Tenant.niche:
+//   pet:       { petName, species, breed?, weightKg?, behaviorNotes? }
+//   tattoo:    { bodyPlacement, sizeCm, style, referenceImageUrl?, isTouchUp }
+//   education: { studentName, level, subject, groupSize?, materials? }
+//   salon:     { hairLength, hairType, colorNotes?, isFirstVisit }
+//
+// El cobro del anticipo se confirma solo en backend (Stripe webhooks),
+// actualizando depositStatus y stripePaymentIntentId.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Niche {
+  PET       @map("pet")
+  TATTOO    @map("tattoo")
+  EDUCATION @map("education")
+  SALON     @map("salon")
+}
+
+enum SubscriptionStatus {
+  TRIALING   @map("trialing")
+  ACTIVE     @map("active")
+  PAST_DUE   @map("past_due")
+  CANCELED   @map("canceled")
+  /// El alta todavía no ha sido confirmada por el webhook de Stripe.
+  INCOMPLETE @map("incomplete")
+}
+
+enum BookingStatus {
+  PENDING   @map("pending")
+  CONFIRMED @map("confirmed")
+  CANCELLED @map("cancelled")
+  COMPLETED @map("completed")
+  NO_SHOW   @map("no_show")
+}
+
+enum DepositStatus {
+  NOT_REQUIRED @map("not_required")
+  PENDING      @map("pending")
+  PAID         @map("paid")
+  REFUNDED     @map("refunded")
+  FAILED       @map("failed")
+}
+
+enum UserRole {
+  SUPER_ADMIN  @map("super_admin")
+  TENANT_OWNER @map("tenant_owner")
+  CLIENT       @map("client")
+}
+
+/// Organización cliente del SaaS. Aísla servicios, reservas, marca y plan.
+model Tenant {
+  id   String @id @default(cuid())
+  name String
+  slug String @unique
+
+  /// Hash scrypt de la clave de administración. La clave en claro solo se entrega al crear el tenant.
+  adminKeyHash String
+
+  niche Niche
+
+  logoUrl        String?
+  primaryColor   String @default("#111827") @db.VarChar(7)
+  secondaryColor String @default("#F9FAFB") @db.VarChar(7)
+  accentColor    String @default("#2563EB") @db.VarChar(7)
+
+  subscriptionStatus   SubscriptionStatus @default(INCOMPLETE)
+  /// Fin de la prueba de 7 días. Lo escribe el webhook de Stripe, no el registro.
+  trialEndsAt          DateTime?
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  planKey              String             @default("pro")
+  maxServices          Int                @default(50)
+  maxBookingsPerMonth  Int                @default(1000)
+  depositsEnabled      Boolean            @default(true)
+
+  services     Service[]
+  bookings     Booking[]
+  availability Availability[]
+  users        User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("tenants")
+}
+
+/// Servicio reservable de un tenant. El anticipo se expresa en céntimos.
+model Service {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name            String
+  description     String? @db.Text
+  durationMinutes Int
+  priceCents      Int
+  depositCents    Int     @default(0)
+  currency        String  @default("eur") @db.VarChar(3)
+  isActive        Boolean @default(true)
+
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("services")
+}
+
+/// Reserva de un cliente final. customFields varía según el nicho del tenant.
+model Booking {
+  id        String  @id @default(cuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  customerName  String
+  customerEmail String
+  customerPhone String?
+
+  startsAt DateTime
+  endsAt   DateTime
+  status   BookingStatus @default(PENDING)
+
+  customFields Json @default("{}")
+
+  depositCents            Int           @default(0)
+  depositStatus           DepositStatus @default(NOT_REQUIRED)
+  stripePaymentIntentId   String?       @unique
+  stripeCheckoutSessionId String?       @unique
+
+  notes String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, startsAt])
+  @@index([tenantId, status])
+  @@index([serviceId])
+  @@map("bookings")
+}
+
+/// Jornada semanal del negocio. dayOfWeek: 0 domingo … 6 sábado. Horas en Europa/Madrid.
+model Availability {
+  id        String @id @default(cuid())
+  tenantId  String
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String @db.VarChar(5)
+  endTime   String @db.VarChar(5)
+
+  @@unique([tenantId, dayOfWeek])
+  @@index([tenantId])
+  @@map("availability")
+}
+
+/// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. SUPER_ADMIN no tiene tenant.
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole
+  tenantId     String?  @unique
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@map("users")
+}
