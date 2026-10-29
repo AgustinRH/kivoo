@@ -24,6 +24,8 @@ export type PublicTenant = {
   slug: string;
   niche: NicheName;
   logoUrl: string | null;
+  address: string | null;
+  googleMapsUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
@@ -75,6 +77,10 @@ export type ServiceDto = {
   name: string;
   description: string | null;
   durationMinutes: number;
+  durationMode: "FIXED" | "RANGE";
+  durationMinMinutes: number | null;
+  durationMaxMinutes: number | null;
+  durationStepMinutes: number | null;
   priceCents: number;
   depositCents: number;
   currency: string;
@@ -106,6 +112,7 @@ export type BookingDto = {
   status: BookingStatusName;
   depositStatus: DepositStatusName;
   depositCents: number;
+  priceCents: number;
   currency: string;
   serviceName: string;
   customFields: unknown;

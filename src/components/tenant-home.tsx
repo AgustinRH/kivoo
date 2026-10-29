@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { BusinessRating } from "@/components/business-rating";
+import { FavoritePlace } from "@/components/favorite-mark";
+import { StarScore } from "@/components/star-score";
 import { Button } from "@/components/ui/button";
-import { NICHE_LABEL, formatCents, formatDuration, foregroundFor } from "@/lib/format";
+import { NICHE_LABEL, formatCents, foregroundFor } from "@/lib/format";
+import { durationChoices, durationSummary } from "@/lib/service-duration";
 import { WEEKDAYS } from "@/lib/time";
 import type { PublicTenant, ServiceDto } from "@/lib/types";
 
@@ -10,10 +14,12 @@ export function TenantHome({
   tenant,
   services,
   hours,
+  rating,
 }: {
   tenant: PublicTenant;
   services: ServiceDto[];
   hours: HourRow[];
+  rating: { average: number; count: number };
 }) {
   const ink = foregroundFor(tenant.primaryColor);
   const accentInk = foregroundFor(tenant.accentColor);
@@ -44,7 +50,11 @@ export function TenantHome({
             )}
             <div>
               <p className="text-xs tracking-wide uppercase opacity-75">{NICHE_LABEL[tenant.niche]}</p>
-              <h1 className="mt-1 text-4xl font-medium tracking-tight">{tenant.name}</h1>
+              <h1 className="mt-1 text-3xl font-medium tracking-tight break-words sm:text-4xl">{tenant.name}</h1>
+              <p className="mt-1 text-sm opacity-80">{tenant.address ?? "Sin dirección"}</p>
+              <div className="mt-3">
+                <FavoritePlace slug={tenant.slug} />
+              </div>
             </div>
           </div>
           <p className="max-w-sm text-sm leading-6 opacity-85">
@@ -61,22 +71,23 @@ export function TenantHome({
           <div className="grid gap-4">
             {services.map((service) => {
               const depositDue = tenant.depositsEnabled && service.depositCents > 0;
+              const ranged = durationChoices(service).length > 1;
               return (
                 <article key={service.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm" style={{ borderTopColor: tenant.accentColor, borderTopWidth: 3 }}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="text-lg font-medium">{service.name}</h3>
                     <p className="text-lg font-medium" style={{ color: tenant.accentColor }}>
-                      {formatCents(service.priceCents, service.currency)}
+                      {ranged ? `desde ${formatCents(service.priceCents, service.currency)}` : formatCents(service.priceCents, service.currency)}
                     </p>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {formatDuration(service.durationMinutes)}
+                    {durationSummary(service)}
                     {depositDue ? ` · seña ${formatCents(service.depositCents, service.currency)}` : " · sin anticipo"}
                   </p>
                   {service.description ? <p className="text-sm leading-6">{service.description}</p> : null}
                   <Button
                     nativeButton={false}
-                    className="w-fit"
+                    className="w-full sm:w-fit"
                     style={{ backgroundColor: tenant.accentColor, color: accentInk }}
                     render={<Link href={`/${tenant.slug}/book/${service.id}`} />}
                   >
@@ -87,7 +98,19 @@ export function TenantHome({
             })}
           </div>
         </div>
-        <aside className="h-fit rounded-2xl border bg-card p-5 shadow-sm">
+        <aside className="flex h-fit flex-col gap-6 rounded-2xl border bg-card p-5 shadow-sm">
+          <div>
+            <h2 className="text-sm font-medium tracking-wide uppercase" style={{ color: tenant.accentColor }}>
+              Valoraciones
+            </h2>
+            <div className="mt-2">
+              <StarScore average={rating.average} count={rating.count} />
+            </div>
+            <a href="#valoraciones" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">
+              Leer y escribir
+            </a>
+          </div>
+          <div>
           <h2 className="text-sm font-medium tracking-wide uppercase" style={{ color: tenant.accentColor }}>
             Horario
           </h2>
@@ -102,8 +125,10 @@ export function TenantHome({
               </li>
             ))}
           </ul>
+          </div>
         </aside>
       </section>
+      <BusinessRating slug={tenant.slug} average={rating.average} count={rating.count} googleMapsUrl={tenant.googleMapsUrl} />
     </main>
   );
 }

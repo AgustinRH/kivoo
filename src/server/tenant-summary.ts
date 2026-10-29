@@ -1,3 +1,4 @@
+import { sessionPriceCents } from "@/lib/service-duration";
 import { db, prisma } from "@/server/prisma";
 import { requireTenantAdmin } from "@/server/tenants";
 import { addCalendarDays, madridDate, minutesFromTime, todayInBusinessZone, weekdayIndex, zonedDateTime } from "@/lib/time";
@@ -36,7 +37,7 @@ export async function tenantSummary(slug: string, request: Request) {
           status: { in: ["PENDING", "CONFIRMED", "COMPLETED"] },
           startsAt: { gte: rangeStart, lt: rangeEnd },
         },
-        include: { service: { select: { priceCents: true, currency: true } } },
+        include: { service: { select: { priceCents: true, currency: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
       }),
     ]),
   );
@@ -72,7 +73,10 @@ export async function tenantSummary(slug: string, request: Request) {
     (sum, booking) => sum + Math.max(0, Math.round((booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000)),
     0,
   );
-  const monthRevenueCents = bookings.reduce((sum, booking) => sum + booking.service.priceCents, 0);
+  const monthRevenueCents = bookings.reduce((sum, booking) => {
+    const minutes = Math.max(1, Math.round((booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000));
+    return sum + sessionPriceCents(booking.service, minutes);
+  }, 0);
   const todayCount = bookings.filter((booking) => madridDate(booking.startsAt) === today).length;
 
   return {

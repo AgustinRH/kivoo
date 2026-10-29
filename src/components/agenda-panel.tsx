@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { BookingStatusBadge, DepositStatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { Dialog } from "@base-ui/react/dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { NICHE_FIELDS } from "@/lib/custom-fields";
-import { BOOKING_STATUS_LABEL, formatCents, formatDateTime } from "@/lib/format";
+import { BOOKING_STATUS_LABEL, formatCents, formatDateTime, formatDuration } from "@/lib/format";
+import { durationChoices, durationSummary, sessionPriceCents } from "@/lib/service-duration";
 import { madridDate, madridTime, timeFromMinutes, todayInBusinessZone } from "@/lib/time";
 import type { AdminTenant, BookingDto, BookingStatusName, NicheName, ServiceDto } from "@/lib/types";
 
@@ -31,6 +33,7 @@ export function AgendaPanel() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [serviceId, setServiceId] = useState("");
+  const [walkMinutes, setWalkMinutes] = useState(0);
   const [time, setTime] = useState(deskTime);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +41,8 @@ export function AgendaPanel() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [walkOpen, setWalkOpen] = useState(false);
+  const [walkError, setWalkError] = useState<string | null>(null);
   const [summary, setSummary] = useState<TenantSummary | null>(null);
   const [summaryVersion, setSummaryVersion] = useState(0);
 
@@ -52,6 +57,11 @@ export function AgendaPanel() {
           .sort((left, right) => left.durationMinutes - right.durationMinutes || left.name.localeCompare(right.name, "es"));
         setServices(activeServices);
         setServiceId((current) => current || activeServices[0]?.id || "");
+        const first = activeServices[0];
+        if (first) {
+          const firstChoices = durationChoices(first);
+          setWalkMinutes((current) => (firstChoices.includes(current) ? current : (firstChoices[0] ?? 0)));
+        }
       })
       .catch(() => {
         if (active) setServices([]);
@@ -132,7 +142,7 @@ export function AgendaPanel() {
     event.preventDefault();
     const day = date || today;
     setAdding(true);
-    setError(null);
+    setWalkError(null);
     setNotice(null);
     try {
       const created = await apiFetch<BookingDto>(`/api/tenants/${slug}/bookings/walk-in`, {
@@ -143,6 +153,7 @@ export function AgendaPanel() {
           customerPhone: phone,
           date: day,
           time,
+          durationMinutes: walkMinutes || undefined,
           notes,
         }),
       });
@@ -153,15 +164,18 @@ export function AgendaPanel() {
       setName("");
       setPhone("");
       setNotes("");
+      setWalkOpen(false);
       setNotice(`${created.customerName} está en la lista.`);
       setSummaryVersion((current) => current + 1);
     } catch (caught) {
-      setError(caught instanceof ApiClientError ? caught.message : "No se pudo añadir a la persona");
+      setWalkError(caught instanceof ApiClientError ? caught.message : "No se pudo añadir a la persona");
     } finally {
       setAdding(false);
     }
   }
 
+  const selectedService = services.find((service) => service.id === serviceId) ?? null;
+  const walkChoices = selectedService ? durationChoices(selectedService) : [];
   const loading = loadedKey !== `${status}:${date}`;
   const visible = bookings
     .filter((booking) => (date ? madridDate(new Date(booking.startsAt)) === date : true))
@@ -175,7 +189,7 @@ export function AgendaPanel() {
         <p className="text-sm text-muted-foreground">Agenda</p>
         <h1 className="text-2xl font-medium tracking-tight">{tenant?.name ?? slug}</h1>
       </div>
-      <section className="grid grid-cols-3 gap-2">
+      <section className="grid gap-2 sm:grid-cols-3">
         <div className="rounded-lg bg-muted px-3 py-3">
           <p className="text-xs text-muted-foreground">Citas de hoy</p>
           <p className="text-2xl font-medium">{summary ? summary.todayCount : "…"}</p>
@@ -197,63 +211,15 @@ export function AgendaPanel() {
           </p>
         </div>
       </section>
-      <Card>
-        <CardHeader>
-          <CardTitle>Añadir en el local</CardTitle>
-          <CardDescription>
-            Para quien llega sin reserva. Queda confirmada, sin anticipo, y ese hueco deja de salir en la página pública.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-sm text-muted-foreground">Se apunta en la lista de {date ? dayLabel : "hoy"}.</p>
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void addWalkIn(event)}>
-            <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-              Nombre
-              <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required minLength={2} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Teléfono
-              <Input value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Hora
-              <Input type="time" value={time} onChange={(event) => setTime(event.target.value)} required />
-            </label>
-            <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-              Servicio
-              <select
-                className="h-8 rounded-lg border bg-background px-2 text-sm"
-                value={serviceId}
-                onChange={(event) => setServiceId(event.target.value)}
-                required
-              >
-                {services.length === 0 ? <option value="">Sin servicios activos</option> : null}
-                {services.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name} · {service.durationMinutes} min
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-              Nota
-              <Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Opcional" />
-            </label>
-            <Button type="submit" className="sm:col-span-2 sm:w-fit" disabled={adding || services.length === 0}>
-              {adding ? "Añadiendo…" : "Añadir a la lista"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className="grid gap-3 sm:flex sm:items-end">
         <label className="flex flex-col gap-1 text-sm">
           Fecha
-          <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <Input type="date" value={date} onChange={(event) => setDate(event.target.value || today)} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Estado
           <select
-            className="h-8 rounded-lg border bg-background px-2 text-sm"
+            className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
             value={status}
             onChange={(event) => setStatus(event.target.value)}
           >
@@ -270,7 +236,87 @@ export function AgendaPanel() {
             Hoy
           </Button>
         ) : null}
+        <Button type="button" className="w-full sm:ml-auto sm:w-auto" onClick={() => setWalkOpen(true)}>
+          Añadir Cita
+        </Button>
       </div>
+      <Dialog.Root open={walkOpen} onOpenChange={setWalkOpen}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
+          <Dialog.Popup className="fixed bottom-0 left-0 z-50 max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-card-foreground shadow-lg ring-1 ring-foreground/10 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(32rem,calc(100%-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl">
+            <Dialog.Title className="text-base font-medium">Añadir Cita</Dialog.Title>
+            <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+              Para quien llega sin reserva. Queda confirmada, sin anticipo, y se apunta en la lista de {dayLabel}.
+            </Dialog.Description>
+            <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => void addWalkIn(event)}>
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                Nombre
+                <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required minLength={2} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Teléfono
+                <Input value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Hora
+                <Input type="time" value={time} onChange={(event) => setTime(event.target.value)} required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                Servicio
+                <select
+                  className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
+                  value={serviceId}
+                  onChange={(event) => {
+                    const nextId = event.target.value;
+                    setServiceId(nextId);
+                    const next = services.find((service) => service.id === nextId);
+                    const nextChoices = next ? durationChoices(next) : [];
+                    setWalkMinutes((current) => (nextChoices.includes(current) ? current : (nextChoices[0] ?? 0)));
+                  }}
+                  required
+                >
+                  {services.length === 0 ? <option value="">Sin servicios activos</option> : null}
+                  {services.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.name} · {durationSummary(service)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {walkChoices.length > 1 ? (
+                <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                  Duración
+                  <select
+                    className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
+                    value={walkChoices.includes(walkMinutes) ? walkMinutes : walkChoices[0]}
+                    onChange={(event) => setWalkMinutes(Number(event.target.value))}
+                  >
+                    {walkChoices.map((minutes) => {
+                      if (!selectedService) return null;
+                      return (
+                        <option key={minutes} value={minutes}>
+                          {formatDuration(minutes)} · {formatCents(sessionPriceCents(selectedService, minutes), selectedService.currency)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              ) : null}
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                Nota
+                <Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Opcional" />
+              </label>
+              {walkError ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{walkError}</p> : null}
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <Button type="submit" disabled={adding || services.length === 0}>
+                  {adding ? "Añadiendo…" : "Añadir a la lista"}
+                </Button>
+                <Dialog.Close className={buttonVariants({ variant: "outline" })}>Cerrar</Dialog.Close>
+              </div>
+            </form>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-muted-foreground">{notice}</p> : null}
       {loading ? <p className="text-sm text-muted-foreground">Cargando citas…</p> : null}
@@ -287,7 +333,13 @@ export function AgendaPanel() {
           {!loading && visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hay nadie en esta lista.</p>
           ) : null}
-          {visible.map((booking) => (
+          {visible.map((booking) => {
+            const contact = [
+              booking.customerPhone,
+              booking.customerEmail,
+              booking.depositCents > 0 ? `seña ${formatCents(booking.depositCents, booking.currency)}` : null,
+            ].filter(Boolean).join(" · ");
+            return (
             <article key={booking.id} className="rounded-lg bg-muted px-3 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -302,20 +354,20 @@ export function AgendaPanel() {
                   {booking.depositCents > 0 ? <DepositStatusBadge status={booking.depositStatus} /> : null}
                 </div>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm">
                 {booking.serviceName}
-                {booking.customerPhone ? ` · ${booking.customerPhone}` : ""}
-                {booking.customerEmail ? ` · ${booking.customerEmail}` : ""}
-                {booking.depositCents > 0 ? ` · ${formatCents(booking.depositCents, booking.currency)}` : ""}
+                <span className="font-medium"> · {formatCents(booking.priceCents, booking.currency)}</span>
               </p>
+              {contact ? <p className="mt-1 text-xs text-muted-foreground">{contact}</p> : null}
               {booking.notes ? <p className="mt-1 text-xs text-muted-foreground">{booking.notes}</p> : null}
               {tenant ? <p className="mt-2 text-xs text-muted-foreground">{describeFields(tenant.niche, booking.customFields)}</p> : null}
               <p className="sr-only">{formatDateTime(booking.startsAt)}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="w-full sm:w-auto"
                   disabled={busyId === booking.id || booking.status === "COMPLETED" || booking.status === "CANCELLED"}
                   onClick={() => void setBookingStatus(booking.id, "COMPLETED")}
                 >
@@ -325,6 +377,7 @@ export function AgendaPanel() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="w-full sm:w-auto"
                   disabled={busyId === booking.id || booking.status === "NO_SHOW" || booking.status === "CANCELLED"}
                   onClick={() => void setBookingStatus(booking.id, "NO_SHOW")}
                 >
@@ -334,6 +387,7 @@ export function AgendaPanel() {
                   type="button"
                   size="sm"
                   variant="destructive"
+                  className="w-full sm:w-auto"
                   disabled={busyId === booking.id || booking.status === "CANCELLED"}
                   onClick={() => void setBookingStatus(booking.id, "CANCELLED")}
                 >
@@ -341,7 +395,8 @@ export function AgendaPanel() {
                 </Button>
               </div>
             </article>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
     </main>

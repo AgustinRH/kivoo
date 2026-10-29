@@ -1,3 +1,4 @@
+import { normalizeGoogleMapsUrl } from "@/lib/google-maps";
 import { verifyAdminKey, hashAdminKey } from "@/server/admin-key";
 import { ApiError } from "@/server/http";
 import { toAdminTenant } from "@/server/mappers";
@@ -30,6 +31,8 @@ export async function updateTenantSettings(slug: string, request: Request, sessi
       data: {
         name: input.name,
         logoUrl: input.logoUrl,
+        address: input.address?.trim() ? input.address.trim() : null,
+        googleMapsUrl: normalizeGoogleMapsUrl(input.googleMapsUrl),
         primaryColor: input.primaryColor,
         secondaryColor: input.secondaryColor,
         accentColor: input.accentColor,

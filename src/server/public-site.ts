@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { subscriptionAcceptsBookings } from "@/lib/subscription";
 import { toPublicTenant, toServiceDto } from "@/server/mappers";
 import { db, prisma } from "@/server/prisma";
+import { ratingSummary, type RatingSummary } from "@/server/reviews";
 import type { PublicTenant, ServiceDto } from "@/lib/types";
 
 export type PublicHour = { dayOfWeek: number; startTime: string; endTime: string };
@@ -10,6 +11,7 @@ export type PublicSite = {
   tenant: PublicTenant;
   services: ServiceDto[];
   hours: PublicHour[];
+  rating: RatingSummary;
 };
 
 export async function loadPublicSite(slug: string): Promise<PublicSite | null> {
@@ -32,6 +34,7 @@ export async function loadPublicSite(slug: string): Promise<PublicSite | null> {
       startTime: row.startTime,
       endTime: row.endTime,
     })),
+    rating: await ratingSummary(tenant.id),
   };
 }
 

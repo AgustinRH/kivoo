@@ -3,7 +3,8 @@ import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { planByKey } from "@/lib/plans";
 import type { SessionPayload } from "@/lib/session-token";
-import type { LoginInput, RegisterInput } from "@/lib/validators";
+import { destinationForSession } from "@/lib/panel-path";
+import type { ClientRegisterInput, LoginInput, RegisterInput } from "@/lib/validators";
 
 const DUMMY_PASSWORD_HASH = hashAdminKey("kivoo-placeholder-password");
 
@@ -59,18 +60,27 @@ export async function registerBusiness(input: RegisterInput) {
   );
 }
 
-export function redirectForSession(session: Pick<SessionPayload, "role" | "slug">, next: string | null | undefined): string {
-  const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-  if (session.role === "SUPER_ADMIN") {
-    if (safe && (safe.startsWith("/super-admin") || safe.startsWith("/dashboard"))) return safe;
-    return "/super-admin";
+export async function registerClient(input: ClientRegisterInput) {
+  const passwordHash = hashAdminKey(input.password);
+  const existing = await db(() => prisma.user.findUnique({ where: { email: input.email } }));
+  if (existing?.role === "TENANT_OWNER" || existing?.role === "SUPER_ADMIN") {
+    throw new ApiError(409, "Ese email ya es de un negocio. Usa otro para tus citas.", "EMAIL_TAKEN");
   }
-  if (session.role === "TENANT_OWNER" && session.slug) {
-    const home = `/dashboard/${session.slug}`;
-    if (safe && (safe === home || safe.startsWith(`${home}/`))) return safe;
-    return home;
-  }
-  return "/";
+  if (existing) throw new ApiError(409, "Ya hay una cuenta con ese email", "EMAIL_TAKEN");
+  return db(() =>
+    prisma.user.create({
+      data: {
+        email: input.email,
+        name: input.name,
+        passwordHash,
+        role: "CLIENT",
+      },
+    }),
+  );
+}
+
+export function redirectForSession(session: Pick<SessionPayload, "role" | "slug" | "name" | "email">, next: string | null | undefined): string {
+  return destinationForSession(session, next) ?? "/";
 }
 
 export function sessionFromUser(user: {

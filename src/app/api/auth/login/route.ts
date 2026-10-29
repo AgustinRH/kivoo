@@ -10,6 +10,12 @@ export async function POST(request: Request) {
     const input = loginSchema.parse(await readJson(request));
     const user = await authenticate(input);
     const session = sessionFromUser(user);
+    if (input.entrada === "cliente" && session.role !== "CLIENT") {
+      throw new ApiError(403, "Esta entrada es solo para clientes. Si tienes un negocio, entra desde la página de empresa.", "WRONG_DOOR");
+    }
+    if (input.entrada === "empresa" && session.role === "CLIENT") {
+      throw new ApiError(403, "Esta entrada es solo para el negocio. Para reservar, entra como cliente.", "WRONG_DOOR");
+    }
     const token = await signSession(session);
     const response = NextResponse.json({ redirectTo: redirectForSession(session, input.next) });
     return applySessionCookie(response, token);

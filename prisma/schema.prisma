@@ -70,6 +70,11 @@ enum ClosureKind {
   VACATION @map("vacation")
 }
 
+enum DurationMode {
+  FIXED @map("fixed")
+  RANGE @map("range")
+}
+
 /// Organización cliente del SaaS. Aísla servicios, reservas, marca y plan.
 model Tenant {
   id   String @id @default(cuid())
@@ -82,6 +87,10 @@ model Tenant {
   niche Niche
 
   logoUrl        String?
+  /// Calle y ciudad que ve el cliente en la ficha del local.
+  address        String? @db.VarChar(160)
+  /// Ficha de Google Maps. Sirve para leer y escribir valoraciones allí.
+  googleMapsUrl  String? @db.VarChar(500)
   primaryColor   String @default("#111827") @db.VarChar(7)
   secondaryColor String @default("#F9FAFB") @db.VarChar(7)
   accentColor    String @default("#2563EB") @db.VarChar(7)
@@ -108,6 +117,8 @@ model Tenant {
   closures     Closure[]
   timeBlocks   TimeBlock[]
   users        User[]
+  reviews      Review[]
+  favorites    Favorite[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -123,8 +134,13 @@ model Service {
 
   name            String
   description     String? @db.Text
-  durationMinutes Int
-  priceCents      Int
+  durationMinutes     Int
+  /// FIXED usa durationMinutes. RANGE deja elegir entre el mínimo y el máximo, de tramo en tramo.
+  durationMode        DurationMode @default(FIXED)
+  durationMinMinutes  Int?
+  durationMaxMinutes  Int?
+  durationStepMinutes Int?
+  priceCents          Int
   depositCents    Int     @default(0)
   currency        String  @default("eur") @db.VarChar(3)
   isActive        Boolean @default(true)
@@ -166,6 +182,10 @@ model Booking {
 
   notes String? @db.Text
 
+  /// Cuenta de cliente, si reservó con la sesión iniciada o guardó el enlace de la cita.
+  clientId String?
+  client   User?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
   /// Enlace público para que el cliente anule la cita. No sirve para entrar al panel.
   cancelToken String @unique
 
@@ -175,6 +195,7 @@ model Booking {
   @@index([tenantId, startsAt])
   @@index([tenantId, status])
   @@index([serviceId])
+  @@index([clientId])
   @@map("bookings")
 }
 
@@ -220,7 +241,7 @@ model TimeBlock {
   @@map("time_blocks")
 }
 
-/// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. SUPER_ADMIN no tiene tenant.
+/// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. CLIENT no tiene negocio. SUPER_ADMIN tampoco.
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -229,10 +250,74 @@ model User {
   role         UserRole
   tenantId     String?  @unique
   tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientBookings Booking[]
+  reviews        Review[]
+  reviewLikes    ReviewLike[]
+  favorites      Favorite[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([role])
   @@map("users")
+}
+
+/// Local guardado por un cliente para volver a encontrarlo.
+model Favorite {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, tenantId])
+  @@index([userId])
+  @@map("favorites")
+}
+
+/// Valoración de un cliente sobre un local. Una por cuenta.
+model Review {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stars    Int
+  comment  String? @db.VarChar(800)
+  images   ReviewImage[]
+  likes    ReviewLike[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@map("reviews")
+}
+
+/// Foto ya comprimida de una valoración. El archivo es {id}.webp.
+model ReviewImage {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, position])
+  @@index([reviewId])
+  @@map("review_images")
+}
+
+/// Me gusta de un cliente a una valoración. Uno por cuenta.
+model ReviewLike {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@map("review_likes")
 }

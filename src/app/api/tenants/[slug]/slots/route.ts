@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { slotsForDay } from "@/lib/availability";
-import { toErrorResponse } from "@/server/http";
+import { ApiError, toErrorResponse } from "@/server/http";
 import { requireTenant } from "@/server/tenants";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -12,7 +12,12 @@ export async function GET(request: Request, context: Context) {
     const url = new URL(request.url);
     const serviceId = url.searchParams.get("serviceId") ?? "";
     const date = url.searchParams.get("date") ?? "";
-    const day = await slotsForDay(tenant.id, serviceId, date);
+    const rawDuration = url.searchParams.get("duration");
+    const duration = rawDuration == null || rawDuration === "" ? undefined : Number(rawDuration);
+    if (duration !== undefined && (!Number.isInteger(duration) || duration < 5 || duration > 480)) {
+      throw new ApiError(400, "La duración no es válida", "INVALID_DURATION");
+    }
+    const day = await slotsForDay(tenant.id, serviceId, date, duration);
     return NextResponse.json(day);
   } catch (error) {
     return toErrorResponse(error);

@@ -41,7 +41,7 @@ export default function CookiesPage() {
             <tbody>
               <tr>
                 <td className="py-2 pr-4 font-mono text-xs text-foreground">kivoo_session</td>
-                <td className="py-2 pr-4">Mantener la sesión del panel y del acceso de administración</td>
+                <td className="py-2 pr-4">Mantener la sesión del panel, de la cuenta de cliente y del acceso de administración</td>
                 <td className="py-2 pr-4">7 días</td>
                 <td className="py-2">Técnica, imprescindible</td>
               </tr>
@@ -49,7 +49,7 @@ export default function CookiesPage() {
           </table>
         </div>
         <p>
-          Se crea al iniciar sesión y al registrar un negocio. Se borra al cerrar sesión. Viaja solo con las peticiones a kivoo.pro, el navegador no deja leerla desde JavaScript y, en el sitio publicado con HTTPS, solo se envía por una conexión cifrada. SameSite está en Lax.
+          Se crea al iniciar sesión, al registrar un negocio y al crear una cuenta de cliente. Se borra al cerrar sesión. Viaja solo con las peticiones a kivoo.pro, el navegador no deja leerla desde JavaScript y, en el sitio publicado con HTTPS, solo se envía por una conexión cifrada. SameSite está en Lax.
         </p>
         <p>
           El valor es un testigo firmado con el identificador de la cuenta, el email, el nombre, el rol y, si la cuenta pertenece a un negocio, el identificador y la dirección de ese negocio. Sirve para abrir el panel correcto y para impedir que un negocio vea los datos de otro.

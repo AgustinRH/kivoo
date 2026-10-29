@@ -101,7 +101,7 @@ Pro keeps the price id in `STRIPE_PRO_PRICE_ID`. Esencial and Estudio are found 
 | `AESTHETICS` | Treatment area, optional look notes, first visit |
 | `BARBER` | Hair length, hair type, optional color notes, first visit |
 | `TATTOO` | Placement, size, style, optional reference, touch-up, piercing |
-| `PHOTO` | Session kind, optional people count, location, and reference |
+| `PHOTO` | No extra fields. The public form asks for name, email, phone, and an optional note |
 | `TRAINING` | Goal, level, first session |
 | `DETAILING` | Vehicle, size, work area, first visit |
 | `PET` | Pet name, species, optional breed, weight, and behavior notes |
@@ -121,6 +121,10 @@ The business page reads the public tenant, the active services, and `GET /api/te
 ## Production process
 
 The container is a multi-stage Node 24 build with `output: "standalone"`. On start, `scripts/start.sh` runs `prisma migrate deploy` and then `node server.js`. The image does not contain `.env`. Runtime secrets are injected by the host.
+
+The public edge is a reverse proxy on ports 80 and 443. TLS ends there. The proxy forwards HTTP to the container `kivoo-web` on port 3000, over the external Docker network `web_proxy`. The app container does not publish that port on the host. `http://` and `www` redirect to `https://kivoo.pro`. The certificate is Let's Encrypt and covers the apex and `www`. The domain is already routed, so the same names are not added again in the proxy interface.
+
+The database service is reachable from the web container on the Compose network. Its published port is bound to localhost for local development. Account passwords, the proxy admin, certificate files, and the Search Console verification token stay on the host.
 
 ## Search
 

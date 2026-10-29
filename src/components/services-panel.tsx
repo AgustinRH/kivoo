@@ -8,10 +8,22 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { eurosToCents, formatCents, formatDuration } from "@/lib/format";
-import type { ServiceDto } from "@/lib/types";
+import { eurosToCents, formatCents } from "@/lib/format";
+import { durationSummary, type DurationModeName } from "@/lib/service-duration";
+import type { AdminTenant, ServiceDto } from "@/lib/types";
 
-const emptyForm = { name: "", description: "", duration: "45", price: "40", deposit: "10", isActive: true };
+const emptyForm = {
+  name: "",
+  description: "",
+  durationMode: "FIXED" as DurationModeName,
+  duration: "45",
+  durationMin: "60",
+  durationMax: "180",
+  durationStep: "30",
+  price: "40",
+  deposit: "10",
+  isActive: true,
+};
 
 export function ServicesPanel() {
   const params = useParams<{ slug: string }>();
@@ -23,10 +35,18 @@ export function ServicesPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [photo, setPhoto] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
     let active = true;
+    void apiFetch<AdminTenant>(`/api/tenants/${slug}`)
+      .then((tenant) => {
+        if (active) setPhoto(tenant.niche === "PHOTO");
+      })
+      .catch(() => {
+        if (active) setPhoto(false);
+      });
     void apiFetch<{ services: ServiceDto[] }>(`/api/tenants/${slug}/services`)
       .then((payload) => {
         if (!active) return;
@@ -49,7 +69,11 @@ export function ServicesPanel() {
     setForm({
       name: service.name,
       description: service.description ?? "",
+      durationMode: service.durationMode,
       duration: String(service.durationMinutes),
+      durationMin: String(service.durationMinMinutes ?? service.durationMinutes),
+      durationMax: String(service.durationMaxMinutes ?? service.durationMinutes),
+      durationStep: String(service.durationStepMinutes ?? 30),
       price: (service.priceCents / 100).toString(),
       deposit: (service.depositCents / 100).toString(),
       isActive: service.isActive,
@@ -61,10 +85,15 @@ export function ServicesPanel() {
     setPending(true);
     setError(null);
     setNotice(null);
+    const range = photo && form.durationMode === "RANGE";
     const body = {
       name: form.name,
       description: form.description,
-      durationMinutes: Number(form.duration),
+      durationMode: range ? "RANGE" : "FIXED",
+      durationMinutes: range ? Number(form.durationMin) : Number(form.duration),
+      durationMinMinutes: range ? Number(form.durationMin) : null,
+      durationMaxMinutes: range ? Number(form.durationMax) : null,
+      durationStepMinutes: range ? Number(form.durationStep) : null,
       priceCents: eurosToCents(form.price),
       depositCents: eurosToCents(form.deposit),
       currency: "eur",
@@ -117,7 +146,11 @@ export function ServicesPanel() {
         body: JSON.stringify({
           name: service.name,
           description: service.description ?? "",
+          durationMode: service.durationMode,
           durationMinutes: service.durationMinutes,
+          durationMinMinutes: service.durationMinMinutes,
+          durationMaxMinutes: service.durationMaxMinutes,
+          durationStepMinutes: service.durationStepMinutes,
           priceCents: service.priceCents,
           depositCents: service.depositCents,
           currency: service.currency,
@@ -146,19 +179,46 @@ export function ServicesPanel() {
             <Field label="Descripción" htmlFor="service-description">
               <Textarea id="service-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
             </Field>
-            <div className="grid grid-cols-3 gap-3">
+            {photo ? (
+              <fieldset className="flex flex-wrap gap-4 text-sm">
+                <legend className="mb-2 text-sm font-medium">Duración</legend>
+                <label className="flex min-h-11 items-center gap-2">
+                  <input type="radio" className="size-5" name="duration-mode" checked={form.durationMode === "FIXED"} onChange={() => setForm({ ...form, durationMode: "FIXED" })} />
+                  Fija
+                </label>
+                <label className="flex min-h-11 items-center gap-2">
+                  <input type="radio" className="size-5" name="duration-mode" checked={form.durationMode === "RANGE"} onChange={() => setForm({ ...form, durationMode: "RANGE" })} />
+                  Mínimo y máximo
+                </label>
+              </fieldset>
+            ) : null}
+            {photo && form.durationMode === "RANGE" ? (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Mínimo (min)" htmlFor="service-min">
+                  <Input id="service-min" type="number" min={5} max={480} required value={form.durationMin} onChange={(event) => setForm({ ...form, durationMin: event.target.value })} />
+                </Field>
+                <Field label="Máximo (min)" htmlFor="service-max">
+                  <Input id="service-max" type="number" min={5} max={480} required value={form.durationMax} onChange={(event) => setForm({ ...form, durationMax: event.target.value })} />
+                </Field>
+                <Field label="Tramo (min)" htmlFor="service-step" hint="El cliente salta de este tramo en tramo.">
+                  <Input id="service-step" type="number" min={5} max={240} required value={form.durationStep} onChange={(event) => setForm({ ...form, durationStep: event.target.value })} />
+                </Field>
+              </div>
+            ) : (
               <Field label="Minutos" htmlFor="service-duration">
                 <Input id="service-duration" type="number" min={5} required value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} />
               </Field>
-              <Field label="Precio €" htmlFor="service-price">
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Precio €" htmlFor="service-price" hint={photo && form.durationMode === "RANGE" ? "Precio de la duración mínima. El doble de tiempo cuesta el doble." : undefined}>
                 <Input id="service-price" inputMode="decimal" required value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} />
               </Field>
               <Field label="Depósito €" htmlFor="service-deposit">
                 <Input id="service-deposit" inputMode="decimal" required value={form.deposit} onChange={(event) => setForm({ ...form, deposit: event.target.value })} />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} />
+            <label className="flex items-center gap-2 py-1 text-sm">
+              <input type="checkbox" className="size-5" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} />
               Visible en la página pública
             </label>
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -188,7 +248,7 @@ export function ServicesPanel() {
                 {service.isActive ? "" : " · oculto"}
               </p>
               <p className="text-xs text-muted-foreground">
-                {formatDuration(service.durationMinutes)} · {formatCents(service.priceCents, service.currency)} · depósito {formatCents(service.depositCents, service.currency)}
+                {durationSummary(service)} · {formatCents(service.priceCents, service.currency)}{service.durationMode === "RANGE" ? " la duración mínima" : ""} · depósito {formatCents(service.depositCents, service.currency)}
               </p>
               {service.description ? <p className="mt-1 text-xs text-muted-foreground">{service.description}</p> : null}
               <div className="mt-2 flex flex-wrap gap-2">

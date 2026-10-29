@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeGoogleMapsUrl } from "@/lib/google-maps";
 import { PLAN_KEYS } from "@/lib/plans";
 import { NICHES, PUBLIC_NICHES, SUBSCRIPTION_STATUSES, type NicheName } from "@/lib/types";
 
@@ -56,12 +57,7 @@ const aestheticsFieldsSchema = z.object({
   isFirstVisit: z.boolean(),
 });
 
-const photoFieldsSchema = z.object({
-  sessionKind: z.string().trim().min(1, "Indica el tipo de sesión").max(80),
-  peopleCount: z.number().int().min(1).max(500).optional(),
-  locationNotes: optionalText(500),
-  referenceImageUrl: optionalUrl,
-});
+const photoFieldsSchema = z.object({});
 
 const trainingFieldsSchema = z.object({
   goal: z.string().trim().min(1, "Indica el objetivo").max(120),
@@ -125,7 +121,7 @@ export const createTenantSchema = z
   })
   .superRefine((value, ctx) => {
     if (
-      ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita"].includes(
+      ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "explorar", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita", "cuenta"].includes(
         value.slug,
       )
     ) {
@@ -134,12 +130,20 @@ export const createTenantSchema = z
   });
 
 const reservedSlug = (slug: string) =>
-  ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita"].includes(slug);
+  ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "explorar", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita", "cuenta"].includes(slug);
+
+export const clientRegisterSchema = z.object({
+  name: z.string().trim().min(2, "Escribe tu nombre").max(80),
+  email: z.string().trim().toLowerCase().email("El email no es válido"),
+  password: z.string().min(8, "La contraseña necesita al menos 8 caracteres").max(200),
+  claimToken: z.string().trim().min(8).max(80).optional(),
+});
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("El email no es válido"),
   password: z.string().min(1, "Escribe la contraseña").max(200),
   next: z.string().max(200).optional(),
+  entrada: z.enum(["cliente", "empresa"]).optional(),
 });
 
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa una hora HH:MM");
@@ -289,6 +293,10 @@ export const createServiceSchema = z
     name: z.string().trim().min(2).max(80),
     description: optionalText(500),
     durationMinutes: z.number().int().min(5).max(480),
+    durationMode: z.enum(["FIXED", "RANGE"]).optional().default("FIXED"),
+    durationMinMinutes: z.number().int().min(5).max(480).nullable().optional(),
+    durationMaxMinutes: z.number().int().min(5).max(480).nullable().optional(),
+    durationStepMinutes: z.number().int().min(5).max(240).nullable().optional(),
     priceCents: z.number().int().min(0).max(10_000_000),
     depositCents: z.number().int().min(0).max(10_000_000),
     currency: z
@@ -302,6 +310,22 @@ export const createServiceSchema = z
   .refine((value) => value.depositCents <= value.priceCents, {
     message: "El anticipo no puede superar el precio",
     path: ["depositCents"],
+  })
+  .superRefine((value, ctx) => {
+    if (value.durationMode !== "RANGE") return;
+    const min = value.durationMinMinutes;
+    const max = value.durationMaxMinutes;
+    const step = value.durationStepMinutes;
+    if (min == null || max == null || step == null) {
+      ctx.addIssue({ code: "custom", path: ["durationMinMinutes"], message: "Indica el mínimo, el máximo y el tramo" });
+      return;
+    }
+    if (min > max) {
+      ctx.addIssue({ code: "custom", path: ["durationMaxMinutes"], message: "El máximo tiene que ser mayor o igual que el mínimo" });
+    }
+    if ((max - min) % step !== 0) {
+      ctx.addIssue({ code: "custom", path: ["durationStepMinutes"], message: "El máximo tiene que caer en un tramo" });
+    }
   });
 
 export const createBookingSchema = z.object({
@@ -310,6 +334,7 @@ export const createBookingSchema = z.object({
   customerEmail: z.string().trim().email("Email no válido").max(160),
   customerPhone: optionalText(30),
   startsAt: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Fecha no válida"),
+  durationMinutes: z.number().int().min(5).max(480).optional(),
   customFields: z.unknown(),
   notes: optionalText(1000),
 });
@@ -322,8 +347,13 @@ export const checkoutSchema = z.object({
   clientPhone: optionalText(30),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha tiene que ser YYYY-MM-DD"),
   timeSlot: clockTime,
+  durationMinutes: z.number().int().min(5).max(480).optional(),
   customFields: z.unknown(),
   notes: optionalText(1000),
+});
+
+export const reviewSchema = z.object({
+  stars: z.number().int().min(1, "Elige de 1 a 5 estrellas").max(5, "Elige de 1 a 5 estrellas"),
 });
 
 export const updateBookingStatusSchema = z.object({
@@ -336,6 +366,7 @@ export const walkInBookingSchema = z.object({
   customerPhone: optionalText(30),
   date: civilDate,
   time: clockTime,
+  durationMinutes: z.number().int().min(5).max(480).optional(),
   notes: optionalText(1000),
 });
 
@@ -343,6 +374,18 @@ export const tenantSettingsSchema = z
   .object({
     name: z.string().trim().min(2, "El nombre del negocio es demasiado corto").max(80),
     logoUrl: optionalLogo,
+    address: z.string().trim().max(160, "La dirección es demasiado larga").optional(),
+    googleMapsUrl: z
+      .string()
+      .trim()
+      .max(500, "El enlace de Google es demasiado largo")
+      .optional()
+      .superRefine((value, ctx) => {
+        if (!value) return;
+        if (!normalizeGoogleMapsUrl(value)) {
+          ctx.addIssue({ code: "custom", message: "Pega un enlace https de Google Maps" });
+        }
+      }),
     primaryColor: hexColor,
     secondaryColor: hexColor,
     accentColor: hexColor,
@@ -406,11 +449,13 @@ export const cancelTokenSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{8,80}$/
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type ClientRegisterInput = z.infer<typeof clientRegisterSchema>;
 export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type WalkInBookingInput = z.infer<typeof walkInBookingSchema>;
+export type ReviewInput = z.infer<typeof reviewSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 export type AvailabilityInput = z.infer<typeof availabilitySchema>;
 export type ClosureRangeInput = z.infer<typeof closureRangeSchema>;

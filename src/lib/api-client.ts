@@ -15,7 +15,7 @@ type RequestOptions = RequestInit & { tenantKey?: string };
 export async function apiFetch<T>(path: string, init?: RequestOptions): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.tenantKey) headers.set("x-tenant-key", init.tenantKey);
-  if (init?.body && !headers.has("content-type")) {
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
 

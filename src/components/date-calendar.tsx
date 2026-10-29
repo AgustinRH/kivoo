@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export type CalendarDayState = "open" | "closed" | "vacation" | "past" | "window";
+export type CalendarDayState = "open" | "closed" | "vacation" | "past" | "window" | "free" | "booked";
 
 function isoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -53,7 +53,7 @@ export function DateCalendar({
         <Button type="button" variant="outline" size="sm" onClick={() => setCursor(new Date(year, month - 1, 1))}>
           Anterior
         </Button>
-        <p className="text-sm font-medium capitalize">{label}</p>
+        <p className="min-w-0 text-center text-sm font-medium capitalize">{label}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => setCursor(new Date(year, month + 1, 1))}>
           Siguiente
         </Button>
@@ -71,6 +71,7 @@ export function DateCalendar({
               type="button"
               size="sm"
               variant={day === value ? "default" : "ghost"}
+              className={`h-10 w-full min-w-0 shrink px-0 md:h-8 ${dayTone(day === value, dayState[day])}`}
               disabled={day < today || isUnavailable(dayState[day])}
               title={dayTitle(dayState[day])}
               aria-label={dayLabel(day, dayState[day])}
@@ -91,11 +92,20 @@ function isUnavailable(state: CalendarDayState | undefined): boolean {
   return state === "closed" || state === "vacation" || state === "window" || state === "past";
 }
 
+function dayTone(selected: boolean, state: CalendarDayState | undefined): string {
+  if (selected) return "";
+  if (state === "free") return "bg-emerald-100 text-emerald-950 hover:bg-emerald-200";
+  if (state === "booked") return "bg-red-100 text-red-950 hover:bg-red-200";
+  return "";
+}
+
 function dayTitle(state: CalendarDayState | undefined): string | undefined {
   if (state === "closed") return "Cerrado";
   if (state === "vacation") return "Vacaciones";
   if (state === "window") return "Fuera de la agenda";
   if (state === "past") return "Día pasado";
+  if (state === "free") return "Hay citas libres";
+  if (state === "booked") return "Abierto, sin citas libres";
   return undefined;
 }
 

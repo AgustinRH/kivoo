@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
+import { acceptedDuration } from "@/lib/service-duration";
 import { offeredSlotLabels, type BusyWindow } from "@/lib/slots";
 import {
   addCalendarDays,
@@ -41,14 +42,19 @@ async function bookingRules(client: SlotDb, tenantId: string) {
   return tenant ?? { minNoticeMinutes: 0, bookingWindowDays: 90, slotIntervalMinutes: 30 };
 }
 
-export async function slotsForDay(tenantId: string, serviceId: string, date: string): Promise<SlotDay> {
+export async function slotsForDay(
+  tenantId: string,
+  serviceId: string,
+  date: string,
+  durationMinutes?: number,
+): Promise<SlotDay> {
   const closure = await closureOnDate(tenantId, date);
   if (closure) return { slots: [], closure, unavailable: closure, bookingWindowDays: null };
   const rules = await bookingRules(prisma, tenantId);
   if (isDateInput(date) && date > addCalendarDays(todayInBusinessZone(), rules.bookingWindowDays)) {
     return { slots: [], closure: null, unavailable: "WINDOW", bookingWindowDays: rules.bookingWindowDays };
   }
-  const slots = await getAvailableSlots(tenantId, serviceId, date);
+  const slots = await getAvailableSlots(tenantId, serviceId, date, durationMinutes);
   return { slots, closure: null, unavailable: null, bookingWindowDays: null };
 }
 
@@ -56,11 +62,12 @@ export async function getAvailableSlots(
   tenantId: string,
   serviceId: string,
   date: string,
+  durationMinutes?: number,
 ): Promise<string[]> {
   if (!isDateInput(date)) {
     throw new ApiError(400, "La fecha tiene que ser YYYY-MM-DD", "INVALID_DATE");
   }
-  return db(() => listOfferedSlots(prisma, tenantId, serviceId, date));
+  return db(() => listOfferedSlots(prisma, tenantId, serviceId, date, Date.now(), durationMinutes));
 }
 
 export async function listOfferedSlots(
@@ -69,6 +76,7 @@ export async function listOfferedSlots(
   serviceId: string,
   date: string,
   now = Date.now(),
+  durationMinutes?: number,
 ): Promise<string[]> {
   if (!isDateInput(date)) return [];
   if (await client.closure.findUnique({ where: { tenantId_date: { tenantId, date } }, select: { kind: true } })) {
@@ -110,12 +118,14 @@ export async function listOfferedSlots(
     busy.push({ start: minutesFromTime(block.startTime), end: minutesFromTime(block.endTime) });
   }
 
-  const labels = offeredSlotLabels(hours, service.durationMinutes, rules.slotIntervalMinutes, busy);
+  const minutes = acceptedDuration(service, durationMinutes, false);
+  if (minutes == null) throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
+  const labels = offeredSlotLabels(hours, minutes, rules.slotIntervalMinutes, busy);
   const limit = now + rules.minNoticeMinutes * 60_000;
   return labels.filter((slot) => zonedDateTime(date, slot).getTime() > limit);
 }
 
-function windowOnDate(date: string, startsAt: Date, endsAt: Date): BusyWindow | null {
+export function windowOnDate(date: string, startsAt: Date, endsAt: Date): BusyWindow | null {
   const startDay = madridDate(startsAt);
   const endDay = madridDate(endsAt);
   if (endDay < date || startDay > date) return null;

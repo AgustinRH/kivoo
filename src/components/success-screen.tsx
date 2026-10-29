@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { BookingStatusBadge, DepositStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAccountSession } from "@/components/use-account-session";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { buildIcs, googleCalendarUrl } from "@/lib/calendar-file";
 import { formatCents, formatDateTime } from "@/lib/format";
@@ -15,6 +16,7 @@ export function SuccessScreen() {
   const searchParams = useSearchParams();
   const slug = searchParams.get("slug") ?? "";
   const bookingId = searchParams.get("booking") ?? "";
+  const account = useAccountSession();
   const [booking, setBooking] = useState<BookingReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,6 +88,15 @@ export function SuccessScreen() {
                   Descargar cita (.ics)
                 </Button>
               </div>
+              {account?.role === "CLIENT" ? (
+                <Button nativeButton={false} render={<Link href="/cuenta?tab=citas" />} variant="outline">
+                  Ver en mis citas
+                </Button>
+              ) : account === null ? (
+                <Button nativeButton={false} render={<Link href={`/cuenta/alta?cita=${booking.cancelToken}`} />} variant="outline">
+                  Guardar en mi cuenta
+                </Button>
+              ) : null}
               {booking.status === "PENDING" || booking.status === "CONFIRMED" ? (
                 <Button nativeButton={false} render={<Link href={`/cita/${booking.cancelToken}`} />} variant="outline">
                   Anular esta cita

@@ -31,12 +31,7 @@ export const NICHE_FIELDS: Record<NicheName, readonly FieldSpec[]> = {
     { name: "isTouchUp", label: "Es un retoque", kind: "boolean", required: true },
     { name: "isPiercing", label: "Es un piercing", kind: "boolean", required: true },
   ],
-  PHOTO: [
-    { name: "sessionKind", label: "Tipo de sesión", kind: "text", required: true },
-    { name: "peopleCount", label: "Personas", kind: "number", required: false },
-    { name: "locationNotes", label: "Lugar", kind: "textarea", required: false },
-    { name: "referenceImageUrl", label: "Referencia", kind: "url", required: false },
-  ],
+  PHOTO: [],
   TRAINING: [
     { name: "goal", label: "Objetivo", kind: "text", required: true },
     { name: "level", label: "Nivel", kind: "text", required: true },

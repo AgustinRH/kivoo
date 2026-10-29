@@ -9,13 +9,22 @@ import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { getStripe } from "@/server/stripe";
 import { assertSubscriptionActive, monthStart } from "@/server/tenants";
+import { bookingClient } from "@/server/account";
+import { requireBookingDuration } from "@/server/service-duration";
 
 export async function startCheckout(input: CheckoutInput) {
+  const account = await bookingClient();
+  if (!account) throw new ApiError(401, "Entra con tu cuenta de cliente para reservar", "UNAUTHORIZED");
   const tenant = await db(() => prisma.tenant.findUnique({ where: { id: input.tenantId } }));
   if (!tenant) throw new ApiError(404, "No existe ese espacio", "NOT_FOUND");
   assertSubscriptionActive(tenant);
 
-  const slots = await getAvailableSlots(tenant.id, input.serviceId, input.date);
+  const preview = await db(() =>
+    prisma.service.findFirst({ where: { id: input.serviceId, tenantId: tenant.id, isActive: true } }),
+  );
+  if (!preview) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
+  const minutes = requireBookingDuration(preview, input.durationMinutes, false);
+  const slots = await getAvailableSlots(tenant.id, input.serviceId, input.date, minutes);
   if (!slots.includes(input.timeSlot)) {
     throw new ApiError(409, "Ese horario ya no está libre", "SLOT_TAKEN");
   }
@@ -39,8 +48,9 @@ export async function startCheckout(input: CheckoutInput) {
         throw new ApiError(403, "Se alcanzó el límite mensual de reservas del plan", "PLAN_LIMIT");
       }
 
-      const { startsAt, endsAt } = slotOnDate(input.date, input.timeSlot, service.durationMinutes);
-      await claimOfferedSlot(tx, tenant.id, service.id, startsAt);
+      const minutes = requireBookingDuration(service, input.durationMinutes, false);
+      const { startsAt, endsAt } = slotOnDate(input.date, input.timeSlot, minutes);
+      await claimOfferedSlot(tx, tenant.id, service.id, startsAt, minutes);
 
       const chargeDeposit = tenant.depositsEnabled && service.depositCents > 0;
       return tx.booking.create({
@@ -48,8 +58,9 @@ export async function startCheckout(input: CheckoutInput) {
           tenantId: tenant.id,
           serviceId: service.id,
           customerName: input.clientName,
-          customerEmail: input.clientEmail,
+          customerEmail: account.email,
           customerPhone: input.clientPhone,
+          clientId: account.clientId,
           startsAt,
           endsAt,
           status: chargeDeposit ? "PENDING" : "CONFIRMED",
@@ -59,7 +70,7 @@ export async function startCheckout(input: CheckoutInput) {
           notes: input.notes,
           cancelToken: newCancelToken(),
         },
-        include: { service: { select: { name: true, currency: true } } },
+        include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
       });
     }),
   );

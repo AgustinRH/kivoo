@@ -15,7 +15,7 @@ export default function PrivacidadPage() {
       draft
       lede={
         <p>
-          Texto preparado el 28 de octubre de 2026 a partir de lo que la aplicación hace hoy. Describe dos relaciones distintas: la cuenta del profesional y las reservas de sus clientes.
+          Texto preparado el 29 de octubre de 2026 a partir de lo que la aplicación hace hoy. Describe la cuenta del profesional, la cuenta opcional de quien reserva y las reservas de los clientes.
         </p>
       }
     >
@@ -28,6 +28,11 @@ export default function PrivacidadPage() {
         </p>
         <p>
           La cuenta y sus reservas siguen en la base de datos mientras el negocio exista. Cerrar la prueba o dejar la suscripción inactiva bloquea las citas nuevas y no borra el historial. Todavía no hay un botón para eliminar la cuenta: una solicitud de supresión se atenderá a mano cuando exista un email de contacto en el aviso legal.
+        </p>
+      </LegalSection>
+      <LegalSection title="Cuenta de quien reserva">
+        <p>
+          Quien reserva puede crear una cuenta con nombre, email y contraseña. La contraseña se guarda solo como huella. Esa cuenta sirve para ver los locales en los que ha reservado con la sesión iniciada, las citas pendientes y el historial. Una cita hecha sin cuenta solo se añade si la persona abre su enlace y la guarda con el mismo email de la reserva. Kivoo no adjunta citas antiguas solo porque el email coincida.
         </p>
       </LegalSection>
       <LegalSection title="Reservas de los clientes del negocio">
@@ -43,7 +48,7 @@ export default function PrivacidadPage() {
           <li>Nombre, email y, si se escribe, teléfono de quien reserva.</li>
           <li>Servicio, inicio, fin, estado y una nota libre de hasta 1000 caracteres.</li>
           <li>
-            Datos del oficio: estética (qué quiere y si es la primera visita), barbería (largo, tipo de pelo, color y si es la primera visita), tatuaje o piercing (zona, tamaño, estilo, referencia, si es un retoque y si es un piercing), fotografía (tipo de sesión, personas, lugar y referencia), entreno (objetivo, nivel y si es la primera sesión) o detailing (vehículo, tamaño, trabajo y si es la primera visita). Los negocios antiguos de mascotas o clases conservan sus campos.
+            Datos del oficio: estética (qué quiere y si es la primera visita), barbería (largo, tipo de pelo, color y si es la primera visita), tatuaje o piercing (zona, tamaño, estilo, referencia, si es un retoque y si es un piercing), fotografía (sin datos extra del oficio: solo nombre, email, teléfono y nota), entreno (objetivo, nivel y si es la primera sesión) o detailing (vehículo, tamaño, trabajo y si es la primera visita). Los negocios antiguos de mascotas o clases conservan sus campos.
           </li>
           <li>Importe del anticipo, moneda, estado del pago e identificadores de la sesión de Stripe. El número de tarjeta no pasa por Kivoo.</li>
         </ul>

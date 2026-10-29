@@ -8,10 +8,13 @@ import { NicheFields } from "@/components/niche-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
+import { useAccountSession } from "@/components/use-account-session";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { buildCustomFields, emptyFieldValues } from "@/lib/custom-fields";
 import { NICHE_LABEL, formatCents, formatDuration, foregroundFor } from "@/lib/format";
+import { durationChoices, sessionPriceCents } from "@/lib/service-duration";
 import { madridDate } from "@/lib/time";
 import type { PublicTenant, ServiceDto } from "@/lib/types";
 
@@ -38,9 +41,13 @@ export function BookService() {
   const [windowDays, setWindowDays] = useState<number | null>(null);
   const [slotsLoadedFor, setSlotsLoadedFor] = useState<string | null>(null);
   const [timeSlot, setTimeSlot] = useState("");
+  const [sessionMinutes, setSessionMinutes] = useState(0);
+  const account = useAccountSession();
+  const clientAccount = account?.role === "CLIENT" ? account : null;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +66,7 @@ export function BookService() {
         const selected = nextServices.services.find((item) => item.id === serviceId) ?? null;
         setTenant(nextTenant);
         setService(selected);
+        setSessionMinutes(selected ? (durationChoices(selected)[0] ?? 0) : 0);
         setFields(emptyFieldValues(nextTenant.niche));
         setError(selected ? null : "Ese servicio no está disponible");
         setLoadedKey(`${slug}:${serviceId}`);
@@ -79,10 +87,15 @@ export function BookService() {
   }, []);
 
   useEffect(() => {
-    if (!slug || !visibleMonth) return;
+    if (!slug || !visibleMonth || !serviceId || sessionMinutes < 5) return;
     let active = true;
+    const params = new URLSearchParams({
+      month: visibleMonth,
+      serviceId,
+      duration: String(sessionMinutes),
+    });
     void apiFetch<{ days: { date: string; state: CalendarDayState }[] }>(
-      `/api/tenants/${slug}/calendar?month=${visibleMonth}`,
+      `/api/tenants/${slug}/calendar?${params}`,
     )
       .then((payload) => {
         if (!active) return;
@@ -96,37 +109,43 @@ export function BookService() {
     return () => {
       active = false;
     };
-  }, [slug, visibleMonth]);
+  }, [slug, visibleMonth, serviceId, sessionMinutes]);
 
   useEffect(() => {
-    if (!slug || !serviceId || !date) return;
+    if (!slug || !serviceId || !date || sessionMinutes < 5) return;
     let active = true;
     setSlotsLoadedFor(null);
     setClosure(null);
     setWindowDays(null);
-    void apiFetch<{ slots: string[]; closure: "CLOSED" | "VACATION" | null; unavailable: "CLOSED" | "VACATION" | "WINDOW" | null; bookingWindowDays: number | null }>(`/api/tenants/${slug}/slots?serviceId=${serviceId}&date=${date}`)
+    void apiFetch<{ slots: string[]; closure: "CLOSED" | "VACATION" | null; unavailable: "CLOSED" | "VACATION" | "WINDOW" | null; bookingWindowDays: number | null }>(`/api/tenants/${slug}/slots?serviceId=${serviceId}&date=${date}&duration=${sessionMinutes}`)
       .then((payload) => {
         if (!active) return;
         setSlots(payload.slots);
         setClosure(payload.closure);
         setWindowDays(payload.unavailable === "WINDOW" ? payload.bookingWindowDays : null);
         setTimeSlot((current) => (payload.slots.includes(current) ? current : ""));
-        setSlotsLoadedFor(`${serviceId}:${date}`);
+        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}`);
       })
       .catch((caught: unknown) => {
         if (!active) return;
         setSlots([]);
         setError(caught instanceof ApiClientError ? caught.message : "No se pudieron cargar los horarios");
-        setSlotsLoadedFor(`${serviceId}:${date}`);
+        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}`);
       });
     return () => {
       active = false;
     };
-  }, [slug, serviceId, date]);
+  }, [slug, serviceId, date, sessionMinutes]);
+
+  useEffect(() => {
+    if (!clientAccount) return;
+    setEmail(clientAccount.email);
+    setName((current) => current || clientAccount.name);
+  }, [clientAccount]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !service || !timeSlot) return;
+    if (!tenant || !service || !timeSlot || !clientAccount) return;
     setPending(true);
     setError(null);
     setNotice(null);
@@ -137,10 +156,12 @@ export function BookService() {
           tenantId: tenant.id,
           serviceId: service.id,
           clientName: name,
-          clientEmail: email,
+          clientEmail: clientAccount.email,
           clientPhone: phone,
           date,
           timeSlot,
+          durationMinutes: sessionMinutes,
+          notes: tenant.niche === "PHOTO" ? note : undefined,
           customFields: buildCustomFields(tenant.niche, fields),
         }),
       });
@@ -170,9 +191,12 @@ export function BookService() {
     );
   }
 
-  const slotsReady = slotsLoadedFor === `${serviceId}:${date}`;
+  const slotsReady = slotsLoadedFor === `${serviceId}:${date}:${sessionMinutes}`;
+  const choices = durationChoices(service);
+  const minutes = sessionMinutes || service.durationMinutes;
+  const totalCents = sessionPriceCents(service, minutes);
   const depositDue = tenant.depositsEnabled && service.depositCents > 0;
-  const remainderCents = Math.max(0, service.priceCents - (depositDue ? service.depositCents : 0));
+  const remainderCents = Math.max(0, totalCents - (depositDue ? service.depositCents : 0));
   const ink = foregroundFor(tenant.primaryColor);
   const accentInk = foregroundFor(tenant.accentColor);
   const chosen = timeSlot ? `${formatVisit(date)} · ${timeSlot}` : "Elige un día y una hora";
@@ -189,9 +213,9 @@ export function BookService() {
             <Link href={`/${slug}`} className="text-sm opacity-80">
               {tenant.name} · {NICHE_LABEL[tenant.niche]}
             </Link>
-            <h1 className="mt-1 text-3xl font-medium tracking-tight">{service.name}</h1>
+            <h1 className="mt-1 text-2xl font-medium tracking-tight break-words sm:text-3xl">{service.name}</h1>
             <p className="mt-2 text-sm opacity-85">
-              {formatDuration(service.durationMinutes)} · {formatCents(service.priceCents, service.currency)}
+              {formatDuration(minutes)} · {formatCents(totalCents, service.currency)}
               {depositDue ? ` · seña ${formatCents(service.depositCents, service.currency)}` : " · sin anticipo"}
             </p>
           </div>
@@ -209,9 +233,29 @@ export function BookService() {
                 El pago se canceló. Puedes elegir otro hueco.
               </p>
             ) : null}
+            {choices.length > 1 ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">Duración</p>
+                <div className="flex flex-wrap gap-2">
+                  {choices.map((minutes) => (
+                    <Button
+                      key={minutes}
+                      type="button"
+                      size="sm"
+                      variant={minutes === sessionMinutes ? "default" : "outline"}
+                      className="min-h-11"
+                      style={minutes === sessionMinutes ? { backgroundColor: tenant.accentColor, color: accentInk } : undefined}
+                      onClick={() => setSessionMinutes(minutes)}
+                    >
+                      {formatDuration(minutes)} · {formatCents(sessionPriceCents(service, minutes), service.currency)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <DateCalendar value={date} onChange={setDate} dayState={dayState} onMonthChange={onMonthChange} />
             <p className="text-xs text-muted-foreground">
-              Los días en gris están cerrados, de vacaciones o fuera de los días que admite la agenda.
+              En verde hay huecos libres. En rojo el local abre, pero ya no quedan citas. Los días en gris están cerrados, de vacaciones o fuera de la agenda.
             </p>
             {!slotsReady ? <p className="text-sm text-muted-foreground">Cargando huecos…</p> : null}
             {slotsReady && slots.length === 0 ? (
@@ -222,7 +266,9 @@ export function BookService() {
                     ? "Este día está cerrado."
                     : windowDays
                       ? `La agenda admite citas dentro de los próximos ${windowDays} días.`
-                      : "No hay huecos libres ese día."}
+                      : dayState[date] === "booked"
+                        ? "Este día abre, pero ya no quedan citas."
+                        : "No hay huecos libres ese día."}
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
@@ -232,6 +278,7 @@ export function BookService() {
                   type="button"
                   size="sm"
                   variant={slot === timeSlot ? "default" : "outline"}
+                  className="min-h-11 min-w-16"
                   style={slot === timeSlot ? { backgroundColor: tenant.accentColor, color: accentInk } : undefined}
                   onClick={() => setTimeSlot(slot)}
                 >
@@ -249,22 +296,54 @@ export function BookService() {
           <CardContent className="flex flex-col gap-3">
             <div className="rounded-xl px-3 py-3 text-sm" style={{ backgroundColor: tenant.secondaryColor }}>
               <p className="font-medium">{service.name}</p>
-              <p className="mt-1 text-muted-foreground">{formatDuration(service.durationMinutes)} · {formatCents(service.priceCents, service.currency)}</p>
+              <p className="mt-1 text-muted-foreground">{formatDuration(minutes)} · {formatCents(totalCents, service.currency)}</p>
             </div>
+            {account === undefined ? <p className="text-sm text-muted-foreground">Cargando…</p> : null}
+            {account !== undefined && !clientAccount ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
+                  {account ? "Para reservar hace falta una cuenta de cliente." : "Para reservar, inicia sesión con tu cuenta de cliente."}
+                </p>
+                {account ? null : (
+                  <Button nativeButton={false} className="w-full" style={{ backgroundColor: tenant.accentColor, color: accentInk }} render={<Link href={`/login?entrada=cliente&next=${encodeURIComponent(`/${slug}/book/${serviceId}`)}`} />}>
+                    Iniciar sesión
+                  </Button>
+                )}
+                <p className="text-sm text-muted-foreground">
+                  <Link href="/cuenta/alta" className="font-medium text-foreground underline-offset-4 hover:underline">Crea tu cuenta de cliente</Link>
+                </p>
+              </div>
+            ) : null}
+            {clientAccount ? <p className="text-sm text-muted-foreground">Esta reserva se guarda en Mis citas.</p> : null}
+            {clientAccount ? (
+            <>
             <Field label="Nombre" htmlFor="client-name">
               <Input id="client-name" required value={name} onChange={(event) => setName(event.target.value)} />
             </Field>
             <Field label="Email" htmlFor="client-email">
-              <Input id="client-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+              <Input
+                id="client-email"
+                type="email"
+                required
+                readOnly={Boolean(clientAccount)}
+                value={clientAccount?.email ?? email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
             </Field>
             <Field label="Teléfono" htmlFor="client-phone">
               <Input id="client-phone" type="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} />
             </Field>
-            <NicheFields
-              niche={tenant.niche}
-              values={fields}
-              onChange={(name, value) => setFields((current) => ({ ...current, [name]: value }))}
-            />
+            {tenant.niche === "PHOTO" ? (
+              <Field label="Nota" htmlFor="client-note">
+                <Textarea id="client-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Opcional" />
+              </Field>
+            ) : (
+              <NicheFields
+                niche={tenant.niche}
+                values={fields}
+                onChange={(name, value) => setFields((current) => ({ ...current, [name]: value }))}
+              />
+            )}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -283,9 +362,11 @@ export function BookService() {
             ) : (
               <p className="text-sm text-muted-foreground">Sin pago por adelantado.</p>
             )}
-            <Button type="submit" disabled={pending || !timeSlot} style={{ backgroundColor: tenant.accentColor, color: accentInk }}>
+            <Button type="submit" className="w-full" disabled={pending || !timeSlot} style={{ backgroundColor: tenant.accentColor, color: accentInk }}>
               {pending ? "Reservando…" : depositDue ? "Pagar depósito y confirmar" : "Confirmar reserva gratis"}
             </Button>
+            </>
+            ) : null}
           </CardContent>
         </Card>
       </form>

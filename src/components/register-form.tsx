@@ -113,7 +113,7 @@ function RegisterFormInner() {
                 onChange={(event) => {
                   if (isPlanKey(event.target.value)) setPlan(event.target.value);
                 }}
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:h-8 md:text-sm"
               >
                 {PLANS.map((item) => (
                   <option key={item.key} value={item.key}>
@@ -129,7 +129,7 @@ function RegisterFormInner() {
                 onChange={(event) => {
                   if (isPublicNiche(event.target.value)) setNiche(event.target.value);
                 }}
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:h-8 md:text-sm"
               >
                 {PUBLIC_NICHES.map((item) => (
                   <option key={item} value={item}>

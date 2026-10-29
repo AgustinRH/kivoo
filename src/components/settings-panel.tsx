@@ -16,6 +16,8 @@ export function SettingsPanel() {
   const slug = params.slug ?? "";
   const [tenant, setTenant] = useState<AdminTenant | null>(null);
   const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#111827");
   const [secondaryColor, setSecondaryColor] = useState("#F9FAFB");
@@ -53,6 +55,8 @@ export function SettingsPanel() {
   function applyTenant(next: AdminTenant) {
     setTenant(next);
     setName(next.name);
+    setAddress(next.address ?? "");
+    setGoogleMapsUrl(next.googleMapsUrl ?? "");
     setLogoUrl(next.logoUrl ?? "");
     setPrimaryColor(next.primaryColor);
     setSecondaryColor(next.secondaryColor);
@@ -73,6 +77,8 @@ export function SettingsPanel() {
         method: "PATCH",
         body: JSON.stringify({
           name,
+          address,
+          googleMapsUrl,
           logoUrl: logoUrl.trim() ? logoUrl.trim() : null,
           primaryColor,
           secondaryColor,
@@ -119,7 +125,7 @@ export function SettingsPanel() {
       <Card>
         <CardHeader>
           <CardTitle>Configuración</CardTitle>
-          <CardDescription>Nombre, colores, logo y si las citas piden anticipo.</CardDescription>
+          <CardDescription>Nombre, dirección, colores, logo y si las citas piden anticipo.</CardDescription>
         </CardHeader>
         <CardContent>
           {error ? <p role="alert" className="mb-3 text-sm text-destructive">{error}</p> : null}
@@ -131,6 +137,12 @@ export function SettingsPanel() {
               </p>
               <Field label="Nombre del negocio" htmlFor="business-name">
                 <Input id="business-name" value={name} required onChange={(event) => setName(event.target.value)} />
+              </Field>
+              <Field label="Dirección" htmlFor="address" hint="Calle y ciudad. Se muestra en la ficha del cliente. Vacío la quita.">
+                <Input id="address" value={address} maxLength={160} onChange={(event) => setAddress(event.target.value)} placeholder="Calle y ciudad" />
+              </Field>
+              <Field label="Ficha de Google Maps" htmlFor="google-maps" hint="Enlace de la ficha del local. Los clientes leen y escriben las valoraciones de Google allí. Vacío lo quita.">
+                <Input id="google-maps" type="url" value={googleMapsUrl} maxLength={500} onChange={(event) => setGoogleMapsUrl(event.target.value)} placeholder="https://maps.app.goo.gl/…" />
               </Field>
               <Field label="Logo" htmlFor="logo" hint="Dirección https de una imagen. Vacío quita el logo.">
                 <Input id="logo" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} placeholder="https://" />

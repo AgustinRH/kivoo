@@ -227,7 +227,7 @@ export function AvailabilityPanel() {
             <label className="flex flex-col gap-1 text-sm">
               Motivo
               <select
-                className="h-8 rounded-lg border bg-background px-2 text-sm"
+                className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
                 value={kind}
                 onChange={(event) => setKind(event.target.value === "VACATION" ? "VACATION" : "CLOSED")}
               >

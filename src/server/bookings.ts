@@ -7,6 +7,8 @@ import { getStripe } from "@/server/stripe";
 import { assertSubscriptionActive, monthStart, requireTenant, requireTenantAdmin } from "@/server/tenants";
 import { getAvailableSlots, slotOnDate } from "@/lib/availability";
 import { claimOfferedSlot, lockTenant } from "@/server/slot-guard";
+import { bookingClient } from "@/server/account";
+import { requireBookingDuration } from "@/server/service-duration";
 import { addCalendarDays, madridDate, madridTime, todayInBusinessZone } from "@/lib/time";
 import { parseCustomFields, type CreateBookingInput, type WalkInBookingInput } from "@/lib/validators";
 
@@ -30,7 +32,7 @@ export async function listBookings(slug: string, request: Request) {
             }
           : {}),
       },
-      include: { service: { select: { name: true, currency: true } } },
+      include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
       orderBy: { startsAt: date ? "asc" : "desc" },
     }),
   );
@@ -50,7 +52,7 @@ export async function getBookingReceipt(slug: string, bookingId: string) {
     prisma.booking.findFirst({
       where: { id: bookingId, tenantId: tenant.id },
       include: {
-        service: { select: { name: true, currency: true } },
+        service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } },
         tenant: { select: { name: true } },
       },
     }),
@@ -60,6 +62,8 @@ export async function getBookingReceipt(slug: string, bookingId: string) {
 }
 
 export async function createBooking(slug: string, input: CreateBookingInput) {
+  const account = await bookingClient();
+  if (!account) throw new ApiError(401, "Entra con tu cuenta de cliente para reservar", "UNAUTHORIZED");
   const tenant = await requireTenant(slug);
   assertSubscriptionActive(tenant);
   const customFields = parseCustomFields(tenant.niche, input.customFields);
@@ -67,7 +71,12 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
   if (startsAt.getTime() < Date.now() - 60_000) {
     throw new ApiError(400, "La reserva tiene que ser en el futuro", "INVALID_DATE");
   }
-  const openSlots = await getAvailableSlots(tenant.id, input.serviceId, madridDate(startsAt));
+  const preview = await db(() =>
+    prisma.service.findFirst({ where: { id: input.serviceId, tenantId: tenant.id, isActive: true } }),
+  );
+  if (!preview) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
+  const minutes = requireBookingDuration(preview, input.durationMinutes, false);
+  const openSlots = await getAvailableSlots(tenant.id, input.serviceId, madridDate(startsAt), minutes);
   if (!openSlots.includes(madridTime(startsAt))) {
     throw new ApiError(409, "Ese horario no está disponible", "SLOT_UNAVAILABLE");
   }
@@ -90,8 +99,9 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
         throw new ApiError(403, "Se alcanzó el límite mensual de reservas del plan", "PLAN_LIMIT");
       }
 
-      const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60_000);
-      await claimOfferedSlot(tx, tenant.id, service.id, startsAt);
+      const minutes = requireBookingDuration(service, input.durationMinutes, false);
+      const endsAt = new Date(startsAt.getTime() + minutes * 60_000);
+      await claimOfferedSlot(tx, tenant.id, service.id, startsAt, minutes);
 
       const chargeDeposit = tenant.depositsEnabled && service.depositCents > 0;
       return tx.booking.create({
@@ -99,8 +109,9 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
           tenantId: tenant.id,
           serviceId: service.id,
           customerName: input.customerName,
-          customerEmail: input.customerEmail,
+          customerEmail: account.email,
           customerPhone: input.customerPhone,
+          clientId: account.clientId,
           startsAt,
           endsAt,
           status: chargeDeposit ? "PENDING" : "CONFIRMED",
@@ -110,7 +121,7 @@ export async function createBooking(slug: string, input: CreateBookingInput) {
           notes: input.notes,
           cancelToken: newCancelToken(),
         },
-        include: { service: { select: { name: true, currency: true } } },
+        include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
       });
     }),
   );
@@ -187,7 +198,8 @@ export async function createWalkIn(slug: string, request: Request, input: WalkIn
         throw new ApiError(403, "Se alcanzó el límite mensual de reservas del plan", "PLAN_LIMIT");
       }
 
-      const { startsAt, endsAt } = slotOnDate(input.date, input.time, service.durationMinutes);
+      const minutes = requireBookingDuration(service, input.durationMinutes, true);
+      const { startsAt, endsAt } = slotOnDate(input.date, input.time, minutes);
       const overlap = await tx.booking.findFirst({
         where: {
           tenantId: tenant.id,
@@ -215,7 +227,7 @@ export async function createWalkIn(slug: string, request: Request, input: WalkIn
           walkIn: true,
           cancelToken: newCancelToken(),
         },
-        include: { service: { select: { name: true, currency: true } } },
+        include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
       });
     }),
   );
@@ -233,7 +245,7 @@ export async function updateBookingStatus(
   const booking = await db(() =>
     prisma.booking.findFirst({
       where: { id: bookingId, tenantId: tenant.id },
-      include: { service: { select: { name: true, currency: true } } },
+      include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
     }),
   );
   if (!booking) throw new ApiError(404, "No existe esa reserva", "NOT_FOUND");
@@ -244,7 +256,7 @@ export async function updateBookingStatus(
     prisma.booking.update({
       where: { id: booking.id },
       data: { status },
-      include: { service: { select: { name: true, currency: true } } },
+      include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
     }),
   );
   return toBookingDto(updated);

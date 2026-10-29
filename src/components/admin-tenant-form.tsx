@@ -11,7 +11,7 @@ import { NICHE_LABEL, NICHE_SUMMARY, SUBSCRIPTION_LABEL } from "@/lib/format";
 import { PLANS, formatMonthly, isPlanKey, planByKey, type PlanKey } from "@/lib/plans";
 import { PUBLIC_NICHES, SUBSCRIPTION_STATUSES, isNicheName, type ManagedTenant, type NicheName, type SubscriptionStatusName } from "@/lib/types";
 
-const selectClass = "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm";
+const selectClass = "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:h-9 md:text-sm";
 
 function toLocalInput(iso: string | null): string {
   if (!iso) return "";

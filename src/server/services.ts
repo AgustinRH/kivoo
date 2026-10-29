@@ -4,6 +4,7 @@ import { db, prisma } from "@/server/prisma";
 import { canManageTenant, getSession } from "@/server/session";
 import { requireTenant, requireTenantAdmin } from "@/server/tenants";
 import type { CreateServiceInput, UpdateServiceInput } from "@/lib/validators";
+import { storedDuration } from "@/server/service-duration";
 
 export async function listServices(slug: string, _request: Request) {
   const tenant = await requireTenant(slug);
@@ -35,7 +36,7 @@ export async function createService(slug: string, request: Request, input: Creat
           tenantId: tenant.id,
           name: input.name,
           description: input.description,
-          durationMinutes: input.durationMinutes,
+          ...storedDuration(tenant.niche, input),
           priceCents: input.priceCents,
           depositCents: input.depositCents,
           currency: input.currency,
@@ -68,7 +69,7 @@ export async function updateService(
       data: {
         name: input.name,
         description: input.description,
-        durationMinutes: input.durationMinutes,
+        ...storedDuration(tenant.niche, input),
         priceCents: input.priceCents,
         depositCents: input.depositCents,
         currency: input.currency,

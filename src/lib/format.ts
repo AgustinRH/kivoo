@@ -16,7 +16,7 @@ export const NICHE_SUMMARY: Record<NicheName, string> = {
   AESTHETICS: "Las reservas piden la zona, cómo lo quiere y si es la primera visita.",
   BARBER: "Las reservas piden largo, tipo de pelo, notas de color y si es la primera visita.",
   TATTOO: "Las reservas piden zona, tamaño, estilo, referencia, si es un retoque y si es un piercing.",
-  PHOTO: "Las reservas piden el tipo de sesión, las personas, el lugar y una referencia.",
+  PHOTO: "Las reservas piden nombre, email, teléfono y una nota.",
   TRAINING: "Las reservas piden el objetivo, el nivel y si es la primera sesión.",
   DETAILING: "Las reservas piden el vehículo, el tamaño, el trabajo y si es la primera visita.",
   PET: "Las reservas piden mascota, especie, raza, peso y notas de comportamiento.",

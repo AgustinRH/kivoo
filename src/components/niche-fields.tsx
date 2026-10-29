@@ -25,6 +25,7 @@ export function NicheFields({
             <label key={field.name} className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox
                 id={id}
+                className="size-5"
                 checked={values[field.name] === true}
                 onCheckedChange={(checked) => onChange(field.name, checked)}
               />

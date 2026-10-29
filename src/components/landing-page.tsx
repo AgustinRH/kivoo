@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CalendarClock,
   Camera,
@@ -17,6 +18,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { useAccountSession } from "@/components/use-account-session";
+import { panelPath } from "@/lib/panel-path";
 import { PLANS, formatCount, formatMonthly } from "@/lib/plans";
 
 const nav = [
@@ -93,13 +96,27 @@ const benefits = [
 
 
 export function LandingPage() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [empresa, setEmpresa] = useState(false);
+  const session = useAccountSession();
+  const panel = panelPath(session);
+  const askDoor = !empresa && !session;
+
+  useEffect(() => {
+    if (!askDoor) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [askDoor]);
 
   return (
     <div className="bg-white text-[#0F172A]">
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/" className="inline-flex items-center" onClick={() => setOpen(false)}>
+          <Link href={panel ?? "/"} className="inline-flex items-center" onClick={() => setOpen(false)}>
             <Image src="/kivoo-logo.png" alt="Kivoo" width={1476} height={460} priority className="h-9 w-auto" />
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
@@ -110,12 +127,7 @@ export function LandingPage() {
             ))}
           </nav>
           <div className="hidden md:block">
-            <Link
-              href="/login"
-              className="inline-flex h-10 items-center rounded-full bg-[#6366F1] px-4 text-sm font-medium text-white transition duration-200 hover:bg-[#4F46E5]"
-            >
-              Iniciar sesión / Registrarse
-            </Link>
+            <AccountLink panel={session === undefined ? undefined : panel} label={session?.role === "CLIENT" ? "Mis citas" : "Mi panel"} />
           </div>
           <button
             type="button"
@@ -134,19 +146,13 @@ export function LandingPage() {
                 <a
                   key={item.href}
                   href={item.href}
-                  className="rounded-lg px-3 py-2 text-sm font-medium"
+                  className="rounded-lg px-3 py-3 text-sm font-medium"
                   onClick={() => setOpen(false)}
                 >
                   {item.label}
                 </a>
               ))}
-              <Link
-                href="/login"
-                className="mt-2 inline-flex h-10 items-center justify-center rounded-full bg-[#6366F1] px-4 text-sm font-medium text-white"
-                onClick={() => setOpen(false)}
-              >
-                Iniciar sesión / Registrarse
-              </Link>
+              <AccountLink panel={session === undefined ? undefined : panel} label={session?.role === "CLIENT" ? "Mis citas" : "Mi panel"} className="mt-2 justify-center" />
             </nav>
           </div>
         ) : null}
@@ -321,6 +327,44 @@ export function LandingPage() {
           <p>Español</p>
         </div>
       </footer>
+      {askDoor ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="entrada-titulo" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
+            <h2 id="entrada-titulo" className="text-xl font-semibold tracking-tight">¿Cómo entras en Kivoo?</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Elige una opción para continuar.</p>
+            <div className="mt-6 grid gap-3">
+              <button
+                type="button"
+                className="inline-flex h-12 items-center justify-center rounded-full bg-[#6366F1] text-sm font-medium tracking-wide text-white transition duration-200 hover:bg-[#4F46E5]"
+                onClick={() => router.push("/explorar")}
+              >
+                SOY CLIENTE
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-slate-200 text-sm font-medium tracking-wide text-[#0F172A] transition duration-200 hover:border-[#6366F1] hover:text-[#4F46E5]"
+                onClick={() => setEmpresa(true)}
+              >
+                SOY EMPRESA
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function AccountLink({ panel, label, className = "" }: { panel: string | null | undefined; label: string; className?: string }) {
+  if (panel === undefined) {
+    return <span className="inline-flex h-10 w-44" aria-hidden />;
+  }
+  return (
+    <Link
+      href={panel ?? "/login?entrada=empresa"}
+      className={`inline-flex h-10 items-center rounded-full bg-[#6366F1] px-4 text-sm font-medium text-white transition duration-200 hover:bg-[#4F46E5] ${className}`}
+    >
+      {panel ? label : "Entrar al panel"}
+    </Link>
   );
 }

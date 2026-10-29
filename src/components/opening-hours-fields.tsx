@@ -83,6 +83,7 @@ export function OpeningHoursFields({
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              className="size-5"
               checked={day.open}
               onChange={(event) => onChange(day.dayOfWeek, { open: event.target.checked })}
             />

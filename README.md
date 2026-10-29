@@ -71,9 +71,11 @@ The longer write-up is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Search
 
-Public pages are meant to be found. The home page and each business page at `/{slug}` ship a title, a description, a canonical URL, and JSON-LD in the first HTML response. `robots.txt` allows those pages and blocks the panel, the login, the booking form, and the cancel link. `sitemap.xml` lists the home page, the legal pages, and every business that can take bookings and has an active service.
+Public pages are meant to be found. The home page and each business page at `/{slug}` ship a title, a description, a canonical URL, and JSON-LD in the first HTML response. `robots.txt` allows those pages and blocks the panel, the login, the booking form, and the cancel link. [sitemap.xml](https://kivoo.pro/sitemap.xml) lists the home page, the legal pages, and every business that can take bookings and has an active service.
 
-Google does not index a site because the files exist. The property still has to be added in Search Console and the sitemap submitted there. Indexing takes time after that.
+The domain property `kivoo.pro` is verified in Google Search Console, and that sitemap is already submitted. A new business appears in the file on the next time Google reads it, once the subscription can take bookings and the business has an active service. Search Console does not need a new submission for each business. Google still decides whether to index the URL, and that takes days.
+
+The DNS verification record stays in place. The token itself is not written in this repository.
 
 ## Project layout
 
@@ -117,9 +119,49 @@ npm run db:seed
 npm run dev
 ```
 
-The database in Compose is published on `127.0.0.1:5433`. The web service in `docker-compose.yml` expects an external Docker network named `web_proxy`, which is specific to the production host. For local work, run only the `db` service and start Next with `npm run dev`.
+The database in Compose is published on `127.0.0.1:5433`. For local work, run only the `db` service and start Next with `npm run dev`. The `web` service joins an external Docker network named `web_proxy`, which exists on the production host. Creating that network is not required for local development.
 
 Stripe webhooks during development can be forwarded to `/api/stripe/webhook` or `/api/webhooks/stripe`. Both routes share the same handler.
+
+## Production
+
+The public site is [kivoo.pro](https://kivoo.pro). A reverse proxy owns ports 80 and 443, terminates TLS, and forwards plain HTTP to the app. The app does not publish port 3000 on the host.
+
+`docker-compose.yml` connects the `web` service to an external Docker network named `web_proxy`. The container name is `kivoo-web`. Inside that network it listens on port 3000. The proxy reaches it by the container name, on the same network. It does not use a host address.
+
+| Proxy field | Value |
+| --- | --- |
+| Domain names | `kivoo.pro`, `www.kivoo.pro` |
+| Scheme | `http` |
+| Forward hostname | `kivoo-web` |
+| Forward port | `3000` |
+| Custom locations | none |
+
+`http://kivoo.pro` and `https://www.kivoo.pro` redirect to `https://kivoo.pro`. The certificate is Let's Encrypt and covers both names. The domain is already routed. Creating the same names again in the proxy interface would define them twice.
+
+The proxy keeps the certificate and its own admin access. Those paths and passwords stay on the host. They are not part of this repository.
+
+Publish a new version from the project directory:
+
+```bash
+docker compose up -d --build --no-deps web
+```
+
+On start, `scripts/start.sh` runs `prisma migrate deploy` and then the standalone server. The image does not contain `.env`. Runtime secrets are injected on the host. Inside Compose, the web container talks to the `db` service. The database port in this file is bound to localhost for local development and is not part of the public site.
+
+Stripe webhooks for the live site are `POST /api/stripe/webhook`. The signing secret stays in the environment.
+
+Check the public edge with:
+
+```bash
+curl -sI https://kivoo.pro/
+curl -sI http://kivoo.pro/
+curl -sI https://www.kivoo.pro/
+curl -sI https://kivoo.pro/sitemap.xml
+curl -sI https://kivoo.pro/robots.txt
+```
+
+`https://kivoo.pro/` returns 200. The HTTP and `www` requests return 301 to `https://kivoo.pro/`. The sitemap and `robots.txt` return 200.
 
 ## Scripts
 
@@ -137,6 +179,8 @@ Stripe webhooks during development can be forwarded to `/api/stripe/webhook` or 
 Secrets stay in `.env`, which is gitignored. `.env.example` lists the variable names and nothing else. Do not commit Stripe keys, webhook secrets, or `AUTH_SECRET`.
 
 Deposit and subscription states are written from verified webhook events. Client redirects are not treated as proof of payment. The cancel token identifies one booking. It does not open the dashboard, and it is not written into the calendar file.
+
+This document does not include account passwords, the Search Console verification token, proxy admin access, certificate files, or host paths. Demo businesses exist so the product can be tried. Their passwords are not repeated here.
 
 ## Not in this version
 

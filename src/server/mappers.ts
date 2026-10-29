@@ -1,4 +1,5 @@
 import type { Booking, Service, Tenant } from "@prisma/client";
+import { sessionPriceCents } from "@/lib/service-duration";
 import { subscriptionAcceptsBookings } from "@/lib/subscription";
 import type {
   AdminTenant,
@@ -9,7 +10,7 @@ import type {
 } from "@/lib/types";
 
 type BookingWithService = Booking & {
-  service: Pick<Service, "name" | "currency">;
+  service: Pick<Service, "name" | "currency" | "priceCents" | "durationMode" | "durationMinutes" | "durationMinMinutes">;
   tenant?: { name: string };
 };
 
@@ -20,6 +21,8 @@ export function toPublicTenant(tenant: Tenant): PublicTenant {
     slug: tenant.slug,
     niche: tenant.niche,
     logoUrl: tenant.logoUrl,
+    address: tenant.address,
+    googleMapsUrl: tenant.googleMapsUrl,
     primaryColor: tenant.primaryColor,
     secondaryColor: tenant.secondaryColor,
     accentColor: tenant.accentColor,
@@ -54,6 +57,10 @@ export function toServiceDto(service: Service): ServiceDto {
     name: service.name,
     description: service.description,
     durationMinutes: service.durationMinutes,
+    durationMode: service.durationMode,
+    durationMinMinutes: service.durationMinMinutes,
+    durationMaxMinutes: service.durationMaxMinutes,
+    durationStepMinutes: service.durationStepMinutes,
     priceCents: service.priceCents,
     depositCents: service.depositCents,
     currency: service.currency,
@@ -73,6 +80,7 @@ export function toBookingDto(booking: BookingWithService): BookingDto {
     status: booking.status,
     depositStatus: booking.depositStatus,
     depositCents: booking.depositCents,
+    priceCents: sessionPriceCents(booking.service, Math.max(1, Math.round((booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000))),
     currency: booking.service.currency,
     serviceName: booking.service.name,
     customFields: booking.customFields,

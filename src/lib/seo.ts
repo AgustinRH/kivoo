@@ -57,6 +57,7 @@ export function tenantJsonLd(site: PublicSite): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": PLACE_TYPE[site.tenant.niche],
     name: site.tenant.name,
+    address: site.tenant.address ?? undefined,
     description: tenantDescription(site),
     url,
     image: site.tenant.logoUrl ?? undefined,

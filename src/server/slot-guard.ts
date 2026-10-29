@@ -13,9 +13,10 @@ export async function claimOfferedSlot(
   tenantId: string,
   serviceId: string,
   startsAt: Date,
+  durationMinutes: number,
 ) {
   await lockTenant(tx, tenantId);
-  const slots = await listOfferedSlots(tx, tenantId, serviceId, madridDate(startsAt));
+  const slots = await listOfferedSlots(tx, tenantId, serviceId, madridDate(startsAt), Date.now(), durationMinutes);
   if (!slots.includes(madridTime(startsAt))) {
     throw new ApiError(409, "Ese horario ya no está libre", "SLOT_TAKEN");
   }

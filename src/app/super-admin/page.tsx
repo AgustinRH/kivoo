@@ -35,9 +35,14 @@ async function SuperAdminList() {
           <p className="text-sm text-muted-foreground">Superadmin</p>
           <h1 className="text-2xl font-medium tracking-tight">Negocios</h1>
         </div>
-        <Link href="/super-admin/nuevo" className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground">
-          Añadir negocio
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
+            Ver la página
+          </Link>
+          <Link href="/super-admin/nuevo" className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground">
+            Añadir negocio
+          </Link>
+        </div>
       </div>
       {tenants.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay negocios.</p> : null}
       <ul className="flex flex-col divide-y rounded-xl border">
@@ -56,7 +61,7 @@ async function SuperAdminList() {
                   {owner ? owner.email : "Sin dueño"} · {tenant._count.services} servicios · {tenant._count.bookings} reservas
                 </p>
               </div>
-              <Link href={`/super-admin/${tenant.slug}`} className="text-sm font-medium underline-offset-4 hover:underline">
+              <Link href={`/super-admin/${tenant.slug}`} className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">
                 Gestionar
               </Link>
             </li>
