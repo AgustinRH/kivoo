@@ -62,6 +62,7 @@ export function SuccessScreen() {
             <>
               <p>
                 <span className="font-medium">{booking.customerName}</span> · {booking.serviceName}
+                {booking.staffName ? ` · ${booking.staffName}` : ""}
               </p>
               <p>{formatDateTime(booking.startsAt)}</p>
               <div className="flex flex-wrap gap-2">

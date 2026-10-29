@@ -8,7 +8,7 @@ import { toBookingReceipt } from "@/server/mappers";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { getStripe } from "@/server/stripe";
-import { assertSubscriptionActive, monthStart } from "@/server/tenants";
+import { assertListed, assertSubscriptionActive, monthStart } from "@/server/tenants";
 import { bookingClient } from "@/server/account";
 import { requireBookingDuration } from "@/server/service-duration";
 
@@ -17,6 +17,7 @@ export async function startCheckout(input: CheckoutInput) {
   if (!account) throw new ApiError(401, "Entra con tu cuenta de cliente para reservar", "UNAUTHORIZED");
   const tenant = await db(() => prisma.tenant.findUnique({ where: { id: input.tenantId } }));
   if (!tenant) throw new ApiError(404, "No existe ese espacio", "NOT_FOUND");
+  assertListed(tenant);
   assertSubscriptionActive(tenant);
 
   const preview = await db(() =>
@@ -24,7 +25,7 @@ export async function startCheckout(input: CheckoutInput) {
   );
   if (!preview) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
   const minutes = requireBookingDuration(preview, input.durationMinutes, false);
-  const slots = await getAvailableSlots(tenant.id, input.serviceId, input.date, minutes);
+  const slots = await getAvailableSlots(tenant.id, input.serviceId, input.date, minutes, input.staffId);
   if (!slots.includes(input.timeSlot)) {
     throw new ApiError(409, "Ese horario ya no está libre", "SLOT_TAKEN");
   }
@@ -50,13 +51,14 @@ export async function startCheckout(input: CheckoutInput) {
 
       const minutes = requireBookingDuration(service, input.durationMinutes, false);
       const { startsAt, endsAt } = slotOnDate(input.date, input.timeSlot, minutes);
-      await claimOfferedSlot(tx, tenant.id, service.id, startsAt, minutes);
+      const staffId = await claimOfferedSlot(tx, tenant.id, service.id, startsAt, minutes, input.staffId);
 
       const chargeDeposit = tenant.depositsEnabled && service.depositCents > 0;
       return tx.booking.create({
         data: {
           tenantId: tenant.id,
           serviceId: service.id,
+          staffId,
           customerName: input.clientName,
           customerEmail: account.email,
           customerPhone: input.clientPhone,
@@ -70,7 +72,7 @@ export async function startCheckout(input: CheckoutInput) {
           notes: input.notes,
           cancelToken: newCancelToken(),
         },
-        include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
+        include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } }, staff: { select: { name: true } } },
       });
     }),
   );

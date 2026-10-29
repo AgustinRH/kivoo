@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { BusinessRating } from "@/components/business-rating";
 import { FavoritePlace } from "@/components/favorite-mark";
-import { StarScore } from "@/components/star-score";
 import { Button } from "@/components/ui/button";
 import { NICHE_LABEL, formatCents, foregroundFor } from "@/lib/format";
 import { durationChoices, durationSummary } from "@/lib/service-duration";
@@ -14,12 +12,10 @@ export function TenantHome({
   tenant,
   services,
   hours,
-  rating,
 }: {
   tenant: PublicTenant;
   services: ServiceDto[];
   hours: HourRow[];
-  rating: { average: number; count: number };
 }) {
   const ink = foregroundFor(tenant.primaryColor);
   const accentInk = foregroundFor(tenant.accentColor);
@@ -57,9 +53,9 @@ export function TenantHome({
               </div>
             </div>
           </div>
-          <p className="max-w-sm text-sm leading-6 opacity-85">
-            Elige el servicio, el día y la hora. Si hay seña, se paga ahora y el resto se abona en el local.
-          </p>
+          {tenant.headerText ? (
+            <p className="max-w-sm text-sm leading-6 whitespace-pre-line opacity-85">{tenant.headerText}</p>
+          ) : null}
         </div>
       </section>
       <section className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 lg:grid-cols-3">
@@ -100,17 +96,6 @@ export function TenantHome({
         </div>
         <aside className="flex h-fit flex-col gap-6 rounded-2xl border bg-card p-5 shadow-sm">
           <div>
-            <h2 className="text-sm font-medium tracking-wide uppercase" style={{ color: tenant.accentColor }}>
-              Valoraciones
-            </h2>
-            <div className="mt-2">
-              <StarScore average={rating.average} count={rating.count} />
-            </div>
-            <a href="#valoraciones" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">
-              Leer y escribir
-            </a>
-          </div>
-          <div>
           <h2 className="text-sm font-medium tracking-wide uppercase" style={{ color: tenant.accentColor }}>
             Horario
           </h2>
@@ -128,7 +113,6 @@ export function TenantHome({
           </div>
         </aside>
       </section>
-      <BusinessRating slug={tenant.slug} average={rating.average} count={rating.count} googleMapsUrl={tenant.googleMapsUrl} />
     </main>
   );
 }

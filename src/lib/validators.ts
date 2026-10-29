@@ -132,6 +132,30 @@ export const createTenantSchema = z
 const reservedSlug = (slug: string) =>
   ["dashboard", "api", "success", "t", "logo", "login", "register", "super-admin", "espacios", "explorar", "aviso-legal", "privacidad", "cookies", "condiciones", "encargado", "cita", "cuenta"].includes(slug);
 
+export const adminCreateClientSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre").max(80),
+  email: z.string().trim().toLowerCase().email("El email no es válido"),
+  password: z.string().min(8, "La contraseña necesita al menos 8 caracteres").max(200),
+});
+
+export const adminUpdateClientSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre").max(80),
+  email: z.string().trim().toLowerCase().email("El email no es válido"),
+  password: z.union([z.string().min(8, "La contraseña necesita al menos 8 caracteres").max(200), z.literal("")]).optional(),
+});
+
+export const adminClientBookingSchema = z.object({
+  customerName: z.string().trim().min(2, "Escribe el nombre").max(80),
+  customerPhone: z.string().trim().max(30).optional(),
+  notes: z.string().trim().max(4000).optional(),
+  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"]),
+  depositStatus: z.enum(["NOT_REQUIRED", "PENDING", "PAID", "REFUNDED", "FAILED"]),
+  depositCents: z.number().int().min(0).max(1_000_000),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha tiene que ser YYYY-MM-DD"),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa una hora HH:MM"),
+  customFields: z.record(z.string(), z.union([z.string().max(800), z.boolean()])),
+});
+
 export const clientRegisterSchema = z.object({
   name: z.string().trim().min(2, "Escribe tu nombre").max(80),
   email: z.string().trim().toLowerCase().email("El email no es válido"),
@@ -335,6 +359,7 @@ export const createBookingSchema = z.object({
   customerPhone: optionalText(30),
   startsAt: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Fecha no válida"),
   durationMinutes: z.number().int().min(5).max(480).optional(),
+  staffId: z.string().trim().min(1).optional(),
   customFields: z.unknown(),
   notes: optionalText(1000),
 });
@@ -348,6 +373,7 @@ export const checkoutSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha tiene que ser YYYY-MM-DD"),
   timeSlot: clockTime,
   durationMinutes: z.number().int().min(5).max(480).optional(),
+  staffId: z.string().trim().min(1).optional(),
   customFields: z.unknown(),
   notes: optionalText(1000),
 });
@@ -360,6 +386,12 @@ export const updateBookingStatusSchema = z.object({
   status: z.enum(["CANCELLED", "COMPLETED", "NO_SHOW"]),
 });
 
+export const assignBookingStaffSchema = z.object({
+  staffId: z.string().trim().min(1),
+});
+
+export const updateBookingPatchSchema = z.union([updateBookingStatusSchema, assignBookingStaffSchema]);
+
 export const walkInBookingSchema = z.object({
   serviceId: z.string().trim().min(1),
   customerName: z.string().trim().min(2, "Escribe el nombre").max(80),
@@ -367,6 +399,7 @@ export const walkInBookingSchema = z.object({
   date: civilDate,
   time: clockTime,
   durationMinutes: z.number().int().min(5).max(480).optional(),
+  staffId: z.string().trim().min(1).optional(),
   notes: optionalText(1000),
 });
 
@@ -375,6 +408,7 @@ export const tenantSettingsSchema = z
     name: z.string().trim().min(2, "El nombre del negocio es demasiado corto").max(80),
     logoUrl: optionalLogo,
     address: z.string().trim().max(160, "La dirección es demasiado larga").optional(),
+    headerText: z.string().trim().max(400, "El texto de la cabecera es demasiado largo"),
     googleMapsUrl: z
       .string()
       .trim()
@@ -390,6 +424,7 @@ export const tenantSettingsSchema = z
     secondaryColor: hexColor,
     accentColor: hexColor,
     depositsEnabled: z.boolean(),
+    listed: z.boolean(),
     minNoticeMinutes: z.number().int().min(0).max(10_080),
     bookingWindowDays: z.number().int().min(1).max(365),
     slotIntervalMinutes: z.number().int().min(5).max(240),
@@ -449,6 +484,9 @@ export const cancelTokenSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{8,80}$/
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type AdminCreateClientInput = z.infer<typeof adminCreateClientSchema>;
+export type AdminUpdateClientInput = z.infer<typeof adminUpdateClientSchema>;
+export type AdminClientBookingInput = z.infer<typeof adminClientBookingSchema>;
 export type ClientRegisterInput = z.infer<typeof clientRegisterSchema>;
 export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
@@ -465,3 +503,33 @@ export type DeleteTimeBlocksInput = z.infer<typeof deleteTimeBlocksSchema>;
 export type AdminCreateTenantInput = z.infer<typeof adminCreateTenantSchema>;
 export type AdminUpdateTenantInput = z.infer<typeof adminUpdateTenantSchema>;
 export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;
+
+const staffHourSchema = z.object({
+  dayOfWeek: z.number().int().min(0).max(6),
+  startTime: clockTime,
+  endTime: clockTime,
+});
+
+export const staffSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre").max(80),
+  photoUrl: z.string().trim().max(500).optional(),
+  serviceIds: z.array(z.string().trim().min(1)).min(1, "Elige al menos un servicio").max(40),
+  hours: z.array(staffHourSchema).max(21),
+  matchesVenue: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const teamSizeSchema = z.object({
+  teamSize: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+
+export const staffAbsenceSchema = z.object({
+  date: civilDate,
+  startTime: clockTime.optional(),
+  endTime: clockTime.optional(),
+  note: optionalText(160),
+});
+
+export type StaffInput = z.infer<typeof staffSchema>;
+export type TeamSizeInput = z.infer<typeof teamSizeSchema>;
+export type StaffAbsenceInput = z.infer<typeof staffAbsenceSchema>;

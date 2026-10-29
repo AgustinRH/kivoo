@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useAccountSession } from "@/components/use-account-session";
+import { BrandLink } from "@/components/brand-link";
 import { panelPath } from "@/lib/panel-path";
 import { PLANS, formatCount, formatMonthly } from "@/lib/plans";
 
@@ -116,9 +116,7 @@ export function LandingPage() {
     <div className="bg-white text-[#0F172A]">
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href={panel ?? "/"} className="inline-flex items-center" onClick={() => setOpen(false)}>
-            <Image src="/kivoo-logo.png" alt="Kivoo" width={1476} height={460} priority className="h-9 w-auto" />
-          </Link>
+          <BrandLink className="inline-flex items-center" imageClassName="h-9 w-auto" onNavigate={() => setOpen(false)} />
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
             {nav.map((item) => (
               <a key={item.href} href={item.href} className="transition-colors hover:text-[#6366F1]">

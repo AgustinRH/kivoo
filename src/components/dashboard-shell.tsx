@@ -12,6 +12,7 @@ const LINKS = [
   { href: "", label: "Inicio / Agenda", short: "Agenda" },
   { href: "/services", label: "Servicios", short: "Servicios" },
   { href: "/availability", label: "Horarios", short: "Horarios" },
+  { href: "/equipo", label: "Equipo", short: "Equipo" },
   { href: "/settings", label: "Configuración", short: "Ajustes" },
   { href: "/carta", label: "Tu carta", short: "Carta" },
 ] as const;
@@ -162,7 +163,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         ) : null}
         {children}
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] print:hidden md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t bg-card pb-[env(safe-area-inset-bottom)] print:hidden md:hidden">
         {LINKS.map((link) => {
           const href = `/dashboard/${slug}${link.href}`;
           const active = link.href === "" ? pathname === href : pathname.startsWith(href);

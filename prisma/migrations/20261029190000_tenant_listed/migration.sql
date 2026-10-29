@@ -1,0 +1,1 @@
+ALTER TABLE "tenants" ADD COLUMN "listed" BOOLEAN NOT NULL DEFAULT true;

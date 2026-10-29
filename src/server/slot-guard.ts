@@ -14,10 +14,29 @@ export async function claimOfferedSlot(
   serviceId: string,
   startsAt: Date,
   durationMinutes: number,
-) {
+  staffId?: string | null,
+): Promise<string | null> {
   await lockTenant(tx, tenantId);
-  const slots = await listOfferedSlots(tx, tenantId, serviceId, madridDate(startsAt), Date.now(), durationMinutes);
-  if (!slots.includes(madridTime(startsAt))) {
-    throw new ApiError(409, "Ese horario ya no está libre", "SLOT_TAKEN");
+  const time = madridTime(startsAt);
+  const date = madridDate(startsAt);
+  const shop = await tx.tenant.findUnique({ where: { id: tenantId }, select: { teamSize: true } });
+  const seated = await tx.staff.findMany({
+    where: { tenantId, isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+    select: { id: true, services: { where: { serviceId }, select: { serviceId: true } } },
+  });
+  if (seated.length === 0) {
+    throw new ApiError(409, "Este local todavía no tiene a nadie para atender", "STAFF_REQUIRED");
   }
+  const people = seated.filter((person) => person.services.length > 0);
+  if (people.length === 0) {
+    throw new ApiError(409, "Nadie del equipo hace este servicio", "STAFF_REQUIRED");
+  }
+  const candidates = staffId ? people.filter((person) => person.id === staffId) : people;
+  for (const person of candidates) {
+    const slots = await listOfferedSlots(tx, tenantId, serviceId, date, Date.now(), durationMinutes, { staffId: person.id });
+    if (slots.includes(time)) return person.id;
+  }
+  throw new ApiError(409, "Ese horario ya no está libre", "SLOT_TAKEN");
 }

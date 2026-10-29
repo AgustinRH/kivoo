@@ -1,12 +1,11 @@
 import { subscriptionAcceptsBookings } from "@/lib/subscription";
 import type { NicheName } from "@/lib/types";
-import { ratingSummaries } from "@/server/reviews";
 import { db, prisma } from "@/server/prisma";
 
 export async function listCatalog() {
   const tenants = await db(() =>
     prisma.tenant.findMany({
-      where: { services: { some: { isActive: true } } },
+      where: { listed: true, services: { some: { isActive: true } } },
       select: {
         id: true,
         name: true,
@@ -26,21 +25,15 @@ export async function listCatalog() {
     }),
   );
   const bookable = tenants.filter((tenant) => subscriptionAcceptsBookings(tenant));
-  const ratings = await ratingSummaries(bookable.map((tenant) => tenant.id));
 
   return {
-    venues: bookable.map((tenant) => {
-      const rating = ratings.get(tenant.id) ?? { average: 0, count: 0 };
-      return {
-        name: tenant.name,
-        slug: tenant.slug,
-        niche: tenant.niche as NicheName,
-        address: tenant.address,
-        accentColor: tenant.accentColor,
-        ratingAverage: rating.average,
-        ratingCount: rating.count,
-        services: tenant.services,
-      };
-    }),
+    venues: bookable.map((tenant) => ({
+      name: tenant.name,
+      slug: tenant.slug,
+      niche: tenant.niche as NicheName,
+      address: tenant.address,
+      accentColor: tenant.accentColor,
+      services: tenant.services,
+    })),
   };
 }

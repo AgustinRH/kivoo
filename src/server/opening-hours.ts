@@ -1,5 +1,6 @@
+import { refreshVenueStaff } from "@/server/staff";
 import { db, prisma } from "@/server/prisma";
-import { requireTenant, requireTenantAdmin } from "@/server/tenants";
+import { assertListed, requireTenant, requireTenantAdmin } from "@/server/tenants";
 import type { AvailabilityInput } from "@/lib/validators";
 
 export type OpeningHour = {
@@ -25,6 +26,7 @@ export async function listOpeningHours(slug: string, request: Request): Promise<
 
 export async function listPublicHours(slug: string): Promise<OpeningHour[]> {
   const tenant = await requireTenant(slug);
+  assertListed(tenant);
   const rows = await db(() =>
     prisma.availability.findMany({
       where: { tenantId: tenant.id },
@@ -43,15 +45,17 @@ export async function replaceOpeningHours(slug: string, request: Request, input:
   await db(() =>
     prisma.$transaction(async (tx) => {
       await tx.availability.deleteMany({ where: { tenantId: tenant.id } });
-      if (input.days.length === 0) return;
-      await tx.availability.createMany({
-        data: input.days.map((day) => ({
-          tenantId: tenant.id,
-          dayOfWeek: day.dayOfWeek,
-          startTime: day.startTime,
-          endTime: day.endTime,
-        })),
-      });
+      if (input.days.length > 0) {
+        await tx.availability.createMany({
+          data: input.days.map((day) => ({
+            tenantId: tenant.id,
+            dayOfWeek: day.dayOfWeek,
+            startTime: day.startTime,
+            endTime: day.endTime,
+          })),
+        });
+      }
+      await refreshVenueStaff(tx, tenant.id);
     }),
   );
   return listOpeningHours(slug, request);

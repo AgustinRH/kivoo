@@ -12,6 +12,11 @@ export function monthStart(date = new Date()): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
 }
 
+export function assertListed(tenant: Pick<Tenant, "listed">): void {
+  if (tenant.listed) return;
+  throw new ApiError(404, "Ese local no está disponible", "NOT_FOUND");
+}
+
 export function assertSubscriptionActive(tenant: Tenant): void {
   if (subscriptionAcceptsBookings(tenant)) return;
   const message = trialHasEnded(tenant)
@@ -73,7 +78,9 @@ export async function createTenant(input: CreateTenantInput) {
 export async function getTenantView(slug: string, _request: Request) {
   const tenant = await requireTenant(slug);
   const session = await getSession();
-  if (!canManageTenant(session, tenant)) return toPublicTenant(tenant);
+  const manage = canManageTenant(session, tenant);
+  if (!manage) assertListed(tenant);
+  if (!manage) return toPublicTenant(tenant);
   const [serviceCount, monthlyBookingCount] = await db(() =>
     prisma.$transaction([
       prisma.service.count({ where: { tenantId: tenant.id } }),

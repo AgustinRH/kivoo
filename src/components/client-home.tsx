@@ -8,7 +8,6 @@ import { Field } from "@/components/field";
 import { BookingStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StarScore } from "@/components/star-score";
 import { apiFetch } from "@/lib/api-client";
 import { NICHE_LABEL, formatDateTime } from "@/lib/format";
 import type { BookingStatusName, NicheName } from "@/lib/types";
@@ -19,6 +18,7 @@ type ClientBooking = {
   tenantSlug: string;
   niche: NicheName;
   serviceName: string;
+  staffName: string | null;
   startsAt: string;
   endsAt: string;
   status: BookingStatusName;
@@ -31,8 +31,6 @@ type VenueCard = {
   niche: NicheName;
   address: string | null;
   accentColor: string;
-  ratingAverage: number;
-  ratingCount: number;
 };
 
 type CatalogVenue = VenueCard & { services: { name: string }[] };
@@ -127,7 +125,7 @@ export function ClientHome({
       </div>
       {tab === "explorar" ? (
         <section role="tabpanel" id="cuenta-panel-explorar" aria-labelledby="cuenta-tab-explorar" className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">Busca un local y abre su página para reservar o valorarlo. El corazón lo guarda en Favoritos.</p>
+          <p className="text-sm text-muted-foreground">Busca un local y abre su página para reservar. El corazón lo guarda en Favoritos.</p>
           <Field label="Buscar" htmlFor="catalog-search">
             <Input
               id="catalog-search"
@@ -209,7 +207,6 @@ function VenueItem({
       >
         <span className="text-lg font-medium">{venue.name}</span>
         <span className="text-sm text-muted-foreground">{venue.address ?? "Sin dirección"}</span>
-        <StarScore average={venue.ratingAverage} count={venue.ratingCount} />
       </Link>
       <div className="absolute top-3 right-3">
         <FavoriteMark slug={venue.slug} active={favorite} onChange={onFavorite} />
@@ -257,7 +254,7 @@ function BookingSection({
         {bookings.map((booking) => (
           <li key={booking.id} className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="font-medium">{booking.serviceName}</p>
+              <p className="font-medium">{booking.serviceName}{booking.staffName ? ` · ${booking.staffName}` : ""}</p>
               <p className="text-sm text-muted-foreground">
                 <Link href={`/${booking.tenantSlug}`} className="underline-offset-4 hover:underline">{booking.tenantName}</Link>
                 {" · "}

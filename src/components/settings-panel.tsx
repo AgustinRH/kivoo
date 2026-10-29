@@ -6,6 +6,7 @@ import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { NICHE_LABEL, SUBSCRIPTION_LABEL } from "@/lib/format";
 import { formatCount, formatMonthly, planByKey } from "@/lib/plans";
@@ -17,11 +18,12 @@ export function SettingsPanel() {
   const [tenant, setTenant] = useState<AdminTenant | null>(null);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
-  const [googleMapsUrl, setGoogleMapsUrl] = useState("");
+  const [headerText, setHeaderText] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#111827");
   const [secondaryColor, setSecondaryColor] = useState("#F9FAFB");
   const [accentColor, setAccentColor] = useState("#6366F1");
+  const [listed, setListed] = useState(true);
   const [depositsEnabled, setDepositsEnabled] = useState(true);
   const [minNoticeMinutes, setMinNoticeMinutes] = useState(0);
   const [bookingWindowDays, setBookingWindowDays] = useState(90);
@@ -56,11 +58,12 @@ export function SettingsPanel() {
     setTenant(next);
     setName(next.name);
     setAddress(next.address ?? "");
-    setGoogleMapsUrl(next.googleMapsUrl ?? "");
+    setHeaderText(next.headerText);
     setLogoUrl(next.logoUrl ?? "");
     setPrimaryColor(next.primaryColor);
     setSecondaryColor(next.secondaryColor);
     setAccentColor(next.accentColor);
+    setListed(next.listed);
     setDepositsEnabled(next.depositsEnabled);
     setMinNoticeMinutes(next.minNoticeMinutes);
     setBookingWindowDays(next.bookingWindowDays);
@@ -78,12 +81,13 @@ export function SettingsPanel() {
         body: JSON.stringify({
           name,
           address,
-          googleMapsUrl,
+          headerText,
           logoUrl: logoUrl.trim() ? logoUrl.trim() : null,
           primaryColor,
           secondaryColor,
           accentColor,
           depositsEnabled,
+          listed,
           minNoticeMinutes,
           bookingWindowDays,
           slotIntervalMinutes,
@@ -141,9 +145,16 @@ export function SettingsPanel() {
               <Field label="Dirección" htmlFor="address" hint="Calle y ciudad. Se muestra en la ficha del cliente. Vacío la quita.">
                 <Input id="address" value={address} maxLength={160} onChange={(event) => setAddress(event.target.value)} placeholder="Calle y ciudad" />
               </Field>
-              <Field label="Ficha de Google Maps" htmlFor="google-maps" hint="Enlace de la ficha del local. Los clientes leen y escriben las valoraciones de Google allí. Vacío lo quita.">
-                <Input id="google-maps" type="url" value={googleMapsUrl} maxLength={500} onChange={(event) => setGoogleMapsUrl(event.target.value)} placeholder="https://maps.app.goo.gl/…" />
+              <Field label="Texto de la cabecera" htmlFor="header-text" hint="Sale a la derecha del nombre, en la página del local. Vacío lo quita.">
+                <Textarea id="header-text" value={headerText} maxLength={400} rows={3} onChange={(event) => setHeaderText(event.target.value)} />
               </Field>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-5" checked={listed} onChange={(event) => setListed(event.target.checked)} />
+                <span>
+                  Mostrar la tienda a los clientes
+                  <span className="mt-1 block text-xs text-muted-foreground">Si lo quitas, desaparece de Explorar y su página deja de abrirse. El panel y las citas siguen igual.</span>
+                </span>
+              </label>
               <Field label="Logo" htmlFor="logo" hint="Dirección https de una imagen. Vacío quita el logo.">
                 <Input id="logo" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} placeholder="https://" />
               </Field>

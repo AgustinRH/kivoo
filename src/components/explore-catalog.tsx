@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StarScore } from "@/components/star-score";
 import { NICHE_LABEL } from "@/lib/format";
 import type { NicheName } from "@/lib/types";
 
@@ -15,8 +14,6 @@ type CatalogVenue = {
   niche: NicheName;
   address: string | null;
   accentColor: string;
-  ratingAverage: number;
-  ratingCount: number;
   services: { name: string }[];
 };
 
@@ -67,7 +64,6 @@ export function ExploreCatalog({ venues }: { venues: CatalogVenue[] }) {
             >
               <span className="text-lg font-medium">{venue.name}</span>
               <span className="text-sm text-muted-foreground">{venue.address ?? "Sin dirección"}</span>
-              <StarScore average={venue.ratingAverage} count={venue.ratingCount} />
             </Link>
           </li>
         ))}

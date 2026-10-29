@@ -109,7 +109,7 @@ export function VenueCardPanel() {
               <p className="mt-1 text-sm break-all text-muted-foreground">{pageUrl.replace(/^https?:\/\//, "")}</p>
             </div>
           </article>
-          <div className="flex w-full max-w-sm flex-col gap-2 print:hidden sm:flex-row">
+          <div className="grid w-full max-w-sm grid-cols-1 gap-2 print:hidden">
             <Button type="button" className="w-full" onClick={() => void copyLink()}>
               {copied ? "Enlace copiado" : "Copiar enlace"}
             </Button>

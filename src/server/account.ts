@@ -1,6 +1,5 @@
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
-import { ratingSummaries } from "@/server/reviews";
 import { getSession } from "@/server/session";
 import type { NicheName } from "@/lib/types";
 
@@ -27,6 +26,7 @@ export async function listClientHome() {
       where: { clientId: session.sub },
       include: {
         service: { select: { name: true } },
+        staff: { select: { name: true } },
         tenant: { select: { name: true, slug: true, niche: true } },
       },
       orderBy: { startsAt: "desc" },
@@ -39,6 +39,7 @@ export async function listClientHome() {
     tenantSlug: booking.tenant.slug,
     niche: booking.tenant.niche as NicheName,
     serviceName: booking.service.name,
+    staffName: booking.staff?.name ?? null,
     startsAt: booking.startsAt.toISOString(),
     endsAt: booking.endsAt.toISOString(),
     status: booking.status,
@@ -62,43 +63,36 @@ export type FavoriteVenue = {
   niche: NicheName;
   address: string | null;
   accentColor: string;
-  ratingAverage: number;
-  ratingCount: number;
 };
 
 export async function listFavoriteVenues(userId: string): Promise<FavoriteVenue[]> {
   const rows = await db(() =>
     prisma.favorite.findMany({
-      where: { userId },
+      where: { userId, tenant: { listed: true } },
       orderBy: { createdAt: "desc" },
       select: {
         tenant: {
-          select: { id: true, name: true, slug: true, niche: true, address: true, accentColor: true },
+          select: { name: true, slug: true, niche: true, address: true, accentColor: true },
         },
       },
     }),
   );
-  const ratings = await ratingSummaries(rows.map((row) => row.tenant.id));
-  return rows.map((row) => {
-    const rating = ratings.get(row.tenant.id) ?? { average: 0, count: 0 };
-    return {
-      name: row.tenant.name,
-      slug: row.tenant.slug,
-      niche: row.tenant.niche as NicheName,
-      address: row.tenant.address,
-      accentColor: row.tenant.accentColor,
-      ratingAverage: rating.average,
-      ratingCount: rating.count,
-    };
-  });
+  return rows.map((row) => ({
+    name: row.tenant.name,
+    slug: row.tenant.slug,
+    niche: row.tenant.niche as NicheName,
+    address: row.tenant.address,
+    accentColor: row.tenant.accentColor,
+  }));
 }
 
 export async function toggleFavorite(slug: string): Promise<{ favorite: boolean }> {
   const session = await requireClient();
-  const tenant = await db(() => prisma.tenant.findUnique({ where: { slug }, select: { id: true } }));
+  const tenant = await db(() => prisma.tenant.findUnique({ where: { slug }, select: { id: true, listed: true } }));
   if (!tenant) throw new ApiError(404, "No existe ese local", "NOT_FOUND");
   const where = { userId_tenantId: { userId: session.sub, tenantId: tenant.id } };
   const existing = await db(() => prisma.favorite.findUnique({ where }));
+  if (!tenant.listed && !existing) throw new ApiError(404, "Ese local no está disponible", "NOT_FOUND");
   if (existing) {
     await db(() => prisma.favorite.delete({ where }));
     return { favorite: false };

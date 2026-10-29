@@ -89,6 +89,8 @@ model Tenant {
   logoUrl        String?
   /// Calle y ciudad que ve el cliente en la ficha del local.
   address        String? @db.VarChar(160)
+  /// Texto de la derecha en la cabecera de la página pública.
+  headerText     String  @default("Elige el servicio, el día y la hora. Si hay seña, se paga ahora y el resto se abona en el local.") @db.VarChar(400)
   /// Ficha de Google Maps. Sirve para leer y escribir valoraciones allí.
   googleMapsUrl  String? @db.VarChar(500)
   primaryColor   String @default("#111827") @db.VarChar(7)
@@ -104,15 +106,20 @@ model Tenant {
   maxServices          Int                @default(50)
   maxBookingsPerMonth  Int                @default(1000)
   depositsEnabled      Boolean            @default(true)
+  /// Si es false, el local no sale en Explorar y su página pública no se abre.
+  listed               Boolean            @default(true)
   /// Minutos de antelación para reservar. 0 deja reservar hasta que empieza el hueco.
   minNoticeMinutes     Int                @default(0)
   /// Días por delante que admite la página pública, contando hoy.
   bookingWindowDays    Int                @default(90)
   /// Minutos entre el inicio de las horas que se ofrecen. Si la cita dura más, la siguiente sale al terminar más este tramo.
   slotIntervalMinutes  Int                @default(30)
+  /// 1, 2 o 3 personas que atienden. Sin nadie dado de alta no hay citas: el local no atiende por sí mismo.
+  teamSize             Int                @default(1)
 
   services     Service[]
   bookings     Booking[]
+  staff        Staff[]
   availability Availability[]
   closures     Closure[]
   timeBlocks   TimeBlock[]
@@ -146,6 +153,7 @@ model Service {
   isActive        Boolean @default(true)
 
   bookings Booking[]
+  staff    StaffService[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -186,6 +194,10 @@ model Booking {
   clientId String?
   client   User?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
+  /// Profesional que atiende. Vacío cuando el local no tiene equipo y la cita ocupa el local entero.
+  staffId String?
+  staff   Staff?  @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
   /// Enlace público para que el cliente anule la cita. No sirve para entrar al panel.
   cancelToken String @unique
 
@@ -196,7 +208,73 @@ model Booking {
   @@index([tenantId, status])
   @@index([serviceId])
   @@index([clientId])
+  @@index([staffId])
   @@map("bookings")
+}
+
+/// Persona que atiende en el local. Si no hay ninguna activa, las citas ocupan el local entero.
+model Staff {
+  id        String  @id @default(cuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  photoUrl     String? @db.VarChar(500)
+  isActive     Boolean @default(true)
+  /// Si está activo, el horario y las pausas son los del local y se actualizan con él.
+  matchesVenue Boolean @default(false)
+  sortOrder    Int     @default(0)
+
+  services StaffService[]
+  hours    StaffHour[]
+  absences StaffAbsence[]
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, isActive])
+  @@map("staff")
+}
+
+model StaffService {
+  staffId   String
+  serviceId String
+  staff     Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, serviceId])
+  @@index([serviceId])
+  @@map("staff_services")
+}
+
+/// Horario semanal de una persona. Se cruza con el horario del local.
+model StaffHour {
+  id        String @id @default(cuid())
+  staffId   String
+  staff     Staff  @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String @db.VarChar(5)
+  endTime   String @db.VarChar(5)
+
+  @@index([staffId, dayOfWeek])
+  @@map("staff_hours")
+}
+
+/// Día libre o tramo en el que esa persona no atiende. Sin hora, es el día entero.
+model StaffAbsence {
+  id        String  @id @default(cuid())
+  staffId   String
+  staff     Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  date      String  @db.VarChar(10)
+  startTime String? @db.VarChar(5)
+  endTime   String? @db.VarChar(5)
+  note      String? @db.VarChar(160)
+  /// Pausa copiada de un bloque del local. Vacío si la marcó el dueño para esta persona.
+  venueBlockId String?
+
+  @@index([staffId, date])
+  @@index([venueBlockId])
+  @@map("staff_absences")
 }
 
 /// Tramo semanal del negocio. Un día puede tener varios. dayOfWeek: 0 domingo … 6 sábado. Horas en Europa/Madrid.

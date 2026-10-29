@@ -5,6 +5,7 @@ import { db, prisma } from "@/server/prisma";
 export type PublicCancelView = {
   tenantName: string;
   serviceName: string;
+  staffName: string | null;
   startsAt: string;
   status: string;
   depositStatus: string;
@@ -25,6 +26,7 @@ async function findByToken(token: string) {
       where: { cancelToken: parsed.data },
       include: {
         service: { select: { name: true, currency: true } },
+        staff: { select: { name: true } },
         tenant: { select: { name: true } },
       },
     }),
@@ -38,6 +40,7 @@ export async function viewCancel(token: string): Promise<PublicCancelView> {
   return {
     tenantName: booking.tenant.name,
     serviceName: booking.service.name,
+    staffName: booking.staff?.name ?? null,
     startsAt: booking.startsAt.toISOString(),
     status: booking.status,
     depositStatus: booking.depositStatus,

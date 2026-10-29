@@ -36,6 +36,9 @@ async function SuperAdminList() {
           <h1 className="text-2xl font-medium tracking-tight">Negocios</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Link href="/super-admin/clientes" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
+            Clientes
+          </Link>
           <Link href="/" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
             Ver la página
           </Link>

@@ -2,7 +2,7 @@ import { ApiError } from "@/server/http";
 import { toServiceDto } from "@/server/mappers";
 import { db, prisma } from "@/server/prisma";
 import { canManageTenant, getSession } from "@/server/session";
-import { requireTenant, requireTenantAdmin } from "@/server/tenants";
+import { assertListed, requireTenant, requireTenantAdmin } from "@/server/tenants";
 import type { CreateServiceInput, UpdateServiceInput } from "@/lib/validators";
 import { storedDuration } from "@/server/service-duration";
 
@@ -10,6 +10,7 @@ export async function listServices(slug: string, _request: Request) {
   const tenant = await requireTenant(slug);
   const session = await getSession();
   const manage = canManageTenant(session, tenant);
+  if (!manage) assertListed(tenant);
   const services = await db(() =>
     prisma.service.findMany({
       where: { tenantId: tenant.id, ...(manage ? {} : { isActive: true }) },

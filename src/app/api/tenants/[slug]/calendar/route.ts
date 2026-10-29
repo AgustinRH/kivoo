@@ -15,7 +15,8 @@ export async function GET(request: Request, context: Context) {
     if (duration !== undefined && (!Number.isInteger(duration) || duration < 5 || duration > 480)) {
       throw new ApiError(400, "La duración no es válida", "INVALID_DURATION");
     }
-    const calendar = await publicMonth(slug, month, serviceId, duration);
+    const staffId = url.searchParams.get("staffId") || undefined;
+    const calendar = await publicMonth(slug, month, serviceId, duration, staffId);
     return NextResponse.json(calendar);
   } catch (error) {
     return toErrorResponse(error);

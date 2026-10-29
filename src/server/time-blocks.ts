@@ -2,6 +2,7 @@ import { addCalendarDays, todayInBusinessZone } from "@/lib/time";
 import type { DeleteTimeBlocksInput, TimeBlockInput } from "@/lib/validators";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
+import { refreshVenueStaff } from "@/server/staff";
 import { requireTenantAdmin } from "@/server/tenants";
 
 export type TimeBlockDto = {
@@ -39,14 +40,17 @@ export async function addTimeBlock(slug: string, request: Request, input: TimeBl
   }
   const note = input.note?.trim() ? input.note.trim() : null;
   await db(() =>
-    prisma.timeBlock.create({
-      data: {
-        tenantId: tenant.id,
-        date: input.date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        note,
-      },
+    prisma.$transaction(async (tx) => {
+      await tx.timeBlock.create({
+        data: {
+          tenantId: tenant.id,
+          date: input.date,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          note,
+        },
+      });
+      await refreshVenueStaff(tx, tenant.id);
     }),
   );
   return listTimeBlocks(slug, request);
@@ -55,8 +59,11 @@ export async function addTimeBlock(slug: string, request: Request, input: TimeBl
 export async function removeTimeBlocks(slug: string, request: Request, input: DeleteTimeBlocksInput): Promise<TimeBlockDto[]> {
   const tenant = await requireTenantAdmin(slug, request);
   await db(() =>
-    prisma.timeBlock.deleteMany({
-      where: { tenantId: tenant.id, id: { in: input.ids } },
+    prisma.$transaction(async (tx) => {
+      await tx.timeBlock.deleteMany({
+        where: { tenantId: tenant.id, id: { in: input.ids } },
+      });
+      await refreshVenueStaff(tx, tenant.id);
     }),
   );
   return listTimeBlocks(slug, request);

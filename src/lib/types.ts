@@ -25,6 +25,7 @@ export type PublicTenant = {
   niche: NicheName;
   logoUrl: string | null;
   address: string | null;
+  headerText: string;
   googleMapsUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
@@ -44,6 +45,7 @@ export type AdminTenant = PublicTenant & BookingRules & {
   trialEndsAt: string | null;
   bookingsOpen: boolean;
   hasStripeCustomer: boolean;
+  listed: boolean;
   maxServices: number;
   maxBookingsPerMonth: number;
   serviceCount: number;
@@ -115,6 +117,9 @@ export type BookingDto = {
   priceCents: number;
   currency: string;
   serviceName: string;
+  serviceId: string;
+  staffId: string | null;
+  staffName: string | null;
   customFields: unknown;
   notes: string | null;
   createdAt: string;
@@ -130,6 +135,7 @@ export type BookingReceipt = {
   depositCents: number;
   currency: string;
   serviceName: string;
+  staffName: string | null;
   cancelToken: string;
   tenantName: string;
 };

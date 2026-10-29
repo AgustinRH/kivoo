@@ -1,5 +1,20 @@
 import { minutesFromTime, timeFromMinutes } from "@/lib/time";
 
+export function intersectHourRanges(
+  shop: { startTime: string; endTime: string }[],
+  person: { startTime: string; endTime: string }[],
+): { startTime: string; endTime: string }[] {
+  const ranges: { startTime: string; endTime: string }[] = [];
+  for (const left of shop) {
+    for (const right of person) {
+      const start = Math.max(minutesFromTime(left.startTime), minutesFromTime(right.startTime));
+      const end = Math.min(minutesFromTime(left.endTime), minutesFromTime(right.endTime));
+      if (end > start) ranges.push({ startTime: timeFromMinutes(start), endTime: timeFromMinutes(end) });
+    }
+  }
+  return ranges;
+}
+
 export type BusyWindow = { start: number; end: number };
 
 /** Siguiente hora que se puede ofrecer después de una cita o un bloqueo. */

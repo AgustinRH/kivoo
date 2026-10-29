@@ -41,6 +41,8 @@ export function BookService() {
   const [windowDays, setWindowDays] = useState<number | null>(null);
   const [slotsLoadedFor, setSlotsLoadedFor] = useState<string | null>(null);
   const [timeSlot, setTimeSlot] = useState("");
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [staffId, setStaffId] = useState("");
   const [sessionMinutes, setSessionMinutes] = useState(0);
   const account = useAccountSession();
   const clientAccount = account?.role === "CLIENT" ? account : null;
@@ -82,6 +84,27 @@ export function BookService() {
     };
   }, [slug, serviceId]);
 
+  useEffect(() => {
+    if (!slug || !serviceId) return;
+    let active = true;
+    void apiFetch<{ staff: { id: string; name: string; isActive?: boolean }[] }>(`/api/tenants/${slug}/staff?serviceId=${encodeURIComponent(serviceId)}`)
+      .then((payload) => {
+        if (!active) return;
+        const visible = payload.staff.filter((person) => person.isActive !== false);
+        setPeople(visible);
+        setStaffId((current) => {
+          if (visible.length === 1) return visible[0].id;
+          return visible.some((person) => person.id === current) ? current : "";
+        });
+      })
+      .catch(() => {
+        if (active) setPeople([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, serviceId]);
+
   const onMonthChange = useCallback((month: string) => {
     setVisibleMonth((current) => (current === month ? current : month));
   }, []);
@@ -94,6 +117,7 @@ export function BookService() {
       serviceId,
       duration: String(sessionMinutes),
     });
+    if (staffId) params.set("staffId", staffId);
     void apiFetch<{ days: { date: string; state: CalendarDayState }[] }>(
       `/api/tenants/${slug}/calendar?${params}`,
     )
@@ -109,7 +133,7 @@ export function BookService() {
     return () => {
       active = false;
     };
-  }, [slug, visibleMonth, serviceId, sessionMinutes]);
+  }, [slug, visibleMonth, serviceId, sessionMinutes, staffId]);
 
   useEffect(() => {
     if (!slug || !serviceId || !date || sessionMinutes < 5) return;
@@ -117,25 +141,26 @@ export function BookService() {
     setSlotsLoadedFor(null);
     setClosure(null);
     setWindowDays(null);
-    void apiFetch<{ slots: string[]; closure: "CLOSED" | "VACATION" | null; unavailable: "CLOSED" | "VACATION" | "WINDOW" | null; bookingWindowDays: number | null }>(`/api/tenants/${slug}/slots?serviceId=${serviceId}&date=${date}&duration=${sessionMinutes}`)
+    const staffQuery = staffId ? `&staffId=${encodeURIComponent(staffId)}` : "";
+    void apiFetch<{ slots: string[]; closure: "CLOSED" | "VACATION" | null; unavailable: "CLOSED" | "VACATION" | "WINDOW" | null; bookingWindowDays: number | null }>(`/api/tenants/${slug}/slots?serviceId=${serviceId}&date=${date}&duration=${sessionMinutes}${staffQuery}`)
       .then((payload) => {
         if (!active) return;
         setSlots(payload.slots);
         setClosure(payload.closure);
         setWindowDays(payload.unavailable === "WINDOW" ? payload.bookingWindowDays : null);
         setTimeSlot((current) => (payload.slots.includes(current) ? current : ""));
-        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}`);
+        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}:${staffId}`);
       })
       .catch((caught: unknown) => {
         if (!active) return;
         setSlots([]);
         setError(caught instanceof ApiClientError ? caught.message : "No se pudieron cargar los horarios");
-        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}`);
+        setSlotsLoadedFor(`${serviceId}:${date}:${sessionMinutes}:${staffId}`);
       });
     return () => {
       active = false;
     };
-  }, [slug, serviceId, date, sessionMinutes]);
+  }, [slug, serviceId, date, sessionMinutes, staffId]);
 
   useEffect(() => {
     if (!clientAccount) return;
@@ -161,6 +186,7 @@ export function BookService() {
           date,
           timeSlot,
           durationMinutes: sessionMinutes,
+          staffId: staffId || undefined,
           notes: tenant.niche === "PHOTO" ? note : undefined,
           customFields: buildCustomFields(tenant.niche, fields),
         }),
@@ -191,7 +217,7 @@ export function BookService() {
     );
   }
 
-  const slotsReady = slotsLoadedFor === `${serviceId}:${date}:${sessionMinutes}`;
+  const slotsReady = slotsLoadedFor === `${serviceId}:${date}:${sessionMinutes}:${staffId}`;
   const choices = durationChoices(service);
   const minutes = sessionMinutes || service.durationMinutes;
   const totalCents = sessionPriceCents(service, minutes);
@@ -253,12 +279,33 @@ export function BookService() {
                 </div>
               </div>
             ) : null}
+            {people.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Este local todavía no tiene a nadie para atender. Sin una persona no hay citas.</p>
+            ) : people.length === 1 ? (
+              <p className="text-sm font-medium">Con {people[0].name}</p>
+            ) : (
+              <label className="flex flex-col gap-1 text-sm">
+                Con quién
+                <select
+                  className="h-11 rounded-lg border bg-background px-2 text-base"
+                  value={staffId}
+                  onChange={(event) => setStaffId(event.target.value)}
+                >
+                  <option value="">Cualquier profesional</option>
+                  {people.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      Con {person.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <DateCalendar value={date} onChange={setDate} dayState={dayState} onMonthChange={onMonthChange} />
             <p className="text-xs text-muted-foreground">
               En verde hay huecos libres. En rojo el local abre, pero ya no quedan citas. Los días en gris están cerrados, de vacaciones o fuera de la agenda.
             </p>
             {!slotsReady ? <p className="text-sm text-muted-foreground">Cargando huecos…</p> : null}
-            {slotsReady && slots.length === 0 ? (
+            {slotsReady && slots.length === 0 && people.length > 0 ? (
               <p className="text-sm text-muted-foreground">
                 {closure === "VACATION"
                   ? "Este día está de vacaciones."

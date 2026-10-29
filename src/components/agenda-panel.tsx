@@ -21,12 +21,17 @@ type TenantSummary = {
   occupancyPercent: number | null;
 };
 
+type StaffChoice = { id: string; name: string; photoUrl: string | null; isActive: boolean; serviceIds: string[] };
+
 export function AgendaPanel() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug ?? "";
   const today = todayInBusinessZone();
   const [tenant, setTenant] = useState<AdminTenant | null>(null);
   const [services, setServices] = useState<ServiceDto[]>([]);
+  const [team, setTeam] = useState<StaffChoice[]>([]);
+  const [teamSize, setTeamSize] = useState(1);
+  const [walkStaffId, setWalkStaffId] = useState("");
   const [bookings, setBookings] = useState<BookingDto[]>([]);
   const [status, setStatus] = useState("");
   const [date, setDate] = useState(today);
@@ -65,6 +70,23 @@ export function AgendaPanel() {
       })
       .catch(() => {
         if (active) setServices([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    void apiFetch<{ teamSize: number; staff: StaffChoice[] }>(`/api/tenants/${slug}/staff`)
+      .then((next) => {
+        if (!active) return;
+        setTeam(next.staff);
+        setTeamSize(next.teamSize ?? 1);
+      })
+      .catch(() => {
+        if (active) setTeam([]);
       });
     return () => {
       active = false;
@@ -138,6 +160,25 @@ export function AgendaPanel() {
     }
   }
 
+  async function assignStaff(bookingId: string, staffId: string) {
+    if (!staffId) return;
+    setBusyId(bookingId);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiFetch<BookingDto>(`/api/tenants/${slug}/bookings/${bookingId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ staffId }),
+      });
+      setBookings((current) => current.map((booking) => (booking.id === bookingId ? updated : booking)));
+      setNotice(updated.staffName ? `Cita asignada a ${updated.staffName}.` : "Cita asignada.");
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught.message : "No se pudo asignar la cita");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function addWalkIn(event: React.FormEvent) {
     event.preventDefault();
     const day = date || today;
@@ -154,6 +195,7 @@ export function AgendaPanel() {
           date: day,
           time,
           durationMinutes: walkMinutes || undefined,
+          staffId: walkPeople.length === 1 ? walkPeople[0].id : walkStaffId || undefined,
           notes,
         }),
       });
@@ -176,12 +218,75 @@ export function AgendaPanel() {
 
   const selectedService = services.find((service) => service.id === serviceId) ?? null;
   const walkChoices = selectedService ? durationChoices(selectedService) : [];
+  const seated = team.filter((person) => person.isActive).slice(0, Math.max(teamSize, 1));
+  const walkPeople = seated.filter((person) => person.serviceIds.includes(serviceId));
   const loading = loadedKey !== `${status}:${date}`;
   const visible = bookings
     .filter((booking) => (date ? madridDate(new Date(booking.startsAt)) === date : true))
     .sort((left, right) => left.startsAt.localeCompare(right.startsAt));
   const withAppointment = visible.filter((booking) => booking.status === "PENDING" || booking.status === "CONFIRMED");
   const dayLabel = date === today ? "hoy" : date ? formatDay(date) : "todas las fechas";
+
+  function bookingCard(booking: BookingDto) {
+    const contact = [
+      booking.customerPhone,
+      booking.customerEmail,
+      booking.depositCents > 0 ? `seña ${formatCents(booking.depositCents, booking.currency)}` : null,
+    ].filter(Boolean).join(" · ");
+    return (
+      <article key={booking.id} className="rounded-lg bg-muted px-3 py-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-lg font-medium tabular-nums">
+              {madridTime(new Date(booking.startsAt))}–{madridTime(new Date(booking.endsAt))}
+            </p>
+            <p className="text-sm font-medium">{booking.customerName}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-md bg-background px-2 py-1 text-xs">{booking.walkIn ? "En el local" : "Reserva"}</span>
+            <BookingStatusBadge status={booking.status} />
+            {booking.depositCents > 0 ? <DepositStatusBadge status={booking.depositStatus} /> : null}
+          </div>
+        </div>
+        <p className="mt-1 text-sm">
+          {booking.serviceName}
+          {booking.staffName ? ` · ${booking.staffName}` : ""}
+          <span className="font-medium"> · {formatCents(booking.priceCents, booking.currency)}</span>
+        </p>
+        {contact ? <p className="mt-1 text-xs text-muted-foreground">{contact}</p> : null}
+        {booking.notes ? <p className="mt-1 text-xs text-muted-foreground">{booking.notes}</p> : null}
+        {tenant ? <p className="mt-2 text-xs text-muted-foreground">{describeFields(tenant.niche, booking.customFields)}</p> : null}
+        {booking.status === "PENDING" || booking.status === "CONFIRMED" ? (
+          seated.filter((person) => person.serviceIds.includes(booking.serviceId)).length > 1 ? (
+            <label className="mt-3 flex flex-col gap-1 text-sm">
+              Quién atiende
+              <select
+                className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
+                value={booking.staffId ?? ""}
+                disabled={busyId === booking.id}
+                onChange={(event) => void assignStaff(booking.id, event.target.value)}
+              >
+                {!booking.staffId ? <option value="">Sin asignar</option> : null}
+                {seated
+                  .filter((person) => person.serviceIds.includes(booking.serviceId))
+                  .map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : null
+        ) : null}
+        <p className="sr-only">{formatDateTime(booking.startsAt)}</p>
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "COMPLETED" || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "COMPLETED")}>Completar</Button>
+          <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "NO_SHOW" || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "NO_SHOW")}>No asistió</Button>
+          <Button type="button" size="sm" variant="destructive" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "CANCELLED")}>Cancelar</Button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <main className="flex flex-col gap-4 px-4 py-6">
@@ -283,6 +388,24 @@ export function AgendaPanel() {
                   ))}
                 </select>
               </label>
+              {walkPeople.length > 1 ? (
+                <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                  Quién atiende
+                  <select
+                    className="h-11 rounded-lg border bg-background px-2 text-base md:h-8 md:text-sm"
+                    value={walkPeople.some((person) => person.id === walkStaffId) ? walkStaffId : ""}
+                    onChange={(event) => setWalkStaffId(event.target.value)}
+                    required
+                  >
+                    <option value="">Elige a alguien</option>
+                    {walkPeople.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               {walkChoices.length > 1 ? (
                 <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                   Duración
@@ -333,70 +456,36 @@ export function AgendaPanel() {
           {!loading && visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hay nadie en esta lista.</p>
           ) : null}
-          {visible.map((booking) => {
-            const contact = [
-              booking.customerPhone,
-              booking.customerEmail,
-              booking.depositCents > 0 ? `seña ${formatCents(booking.depositCents, booking.currency)}` : null,
-            ].filter(Boolean).join(" · ");
-            return (
-            <article key={booking.id} className="rounded-lg bg-muted px-3 py-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-lg font-medium tabular-nums">
-                    {madridTime(new Date(booking.startsAt))}–{madridTime(new Date(booking.endsAt))}
-                  </p>
-                  <p className="text-sm font-medium">{booking.customerName}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="rounded-md bg-background px-2 py-1 text-xs">{booking.walkIn ? "En el local" : "Reserva"}</span>
-                  <BookingStatusBadge status={booking.status} />
-                  {booking.depositCents > 0 ? <DepositStatusBadge status={booking.depositStatus} /> : null}
-                </div>
-              </div>
-              <p className="mt-1 text-sm">
-                {booking.serviceName}
-                <span className="font-medium"> · {formatCents(booking.priceCents, booking.currency)}</span>
-              </p>
-              {contact ? <p className="mt-1 text-xs text-muted-foreground">{contact}</p> : null}
-              {booking.notes ? <p className="mt-1 text-xs text-muted-foreground">{booking.notes}</p> : null}
-              {tenant ? <p className="mt-2 text-xs text-muted-foreground">{describeFields(tenant.niche, booking.customFields)}</p> : null}
-              <p className="sr-only">{formatDateTime(booking.startsAt)}</p>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  disabled={busyId === booking.id || booking.status === "COMPLETED" || booking.status === "CANCELLED"}
-                  onClick={() => void setBookingStatus(booking.id, "COMPLETED")}
-                >
-                  Completar
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  disabled={busyId === booking.id || booking.status === "NO_SHOW" || booking.status === "CANCELLED"}
-                  onClick={() => void setBookingStatus(booking.id, "NO_SHOW")}
-                >
-                  No asistió
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="w-full sm:w-auto"
-                  disabled={busyId === booking.id || booking.status === "CANCELLED"}
-                  onClick={() => void setBookingStatus(booking.id, "CANCELLED")}
-                >
-                  Cancelar
-                </Button>
-              </div>
-            </article>
-            );
-          })}
+          {seated.length > 0 ? (
+            <div className={`grid gap-4 ${teamSize > 2 ? "lg:grid-cols-3" : teamSize > 1 ? "lg:grid-cols-2" : "grid-cols-1"}`}>
+              {[
+                ...seated,
+                ...team.filter((person) => !person.isActive && visible.some((booking) => booking.staffId === person.id)),
+              ].map((person) => (
+                <section key={person.id} className="flex flex-col gap-3">
+                  <h3 className="flex items-center gap-2 text-sm font-medium">
+                    {person.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={person.photoUrl} alt="" referrerPolicy="no-referrer" className="size-8 rounded-full object-cover" />
+                    ) : null}
+                    {person.name}{person.isActive ? "" : " · oculta"}
+                  </h3>
+                  {visible.filter((booking) => booking.staffId === person.id).length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Sin citas.</p>
+                  ) : null}
+                  {visible.filter((booking) => booking.staffId === person.id).map((booking) => bookingCard(booking))}
+                </section>
+              ))}
+              {visible.some((booking) => !booking.staffId) ? (
+                <section className="flex flex-col gap-3">
+                  <h3 className="text-sm font-medium">Sin asignar</h3>
+                  {visible.filter((booking) => !booking.staffId).map((booking) => bookingCard(booking))}
+                </section>
+              ) : null}
+            </div>
+          ) : (
+            visible.map((booking) => bookingCard(booking))
+          )}
         </CardContent>
       </Card>
     </main>

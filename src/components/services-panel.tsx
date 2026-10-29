@@ -138,7 +138,7 @@ export function ServicesPanel() {
     }
   }
 
-  async function hide(service: ServiceDto) {
+  async function setVisible(service: ServiceDto, visible: boolean) {
     setError(null);
     try {
       const updated = await apiFetch<ServiceDto>(`/api/tenants/${slug}/services/${service.id}`, {
@@ -154,13 +154,13 @@ export function ServicesPanel() {
           priceCents: service.priceCents,
           depositCents: service.depositCents,
           currency: service.currency,
-          isActive: false,
+          isActive: visible,
         }),
       });
       setServices((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setNotice("Servicio oculto en la página pública.");
+      setNotice(visible ? "Servicio visible en la página pública." : "Servicio oculto en la página pública.");
     } catch (caught) {
-      setError(caught instanceof ApiClientError ? caught.message : "No se pudo ocultar el servicio");
+      setError(caught instanceof ApiClientError ? caught.message : visible ? "No se pudo mostrar el servicio" : "No se pudo ocultar el servicio");
     }
   }
 
@@ -253,7 +253,9 @@ export function ServicesPanel() {
               {service.description ? <p className="mt-1 text-xs text-muted-foreground">{service.description}</p> : null}
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={() => edit(service)}>Editar</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void hide(service)} disabled={!service.isActive}>Ocultar</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => void setVisible(service, !service.isActive)}>
+                  {service.isActive ? "Ocultar" : "Mostrar"}
+                </Button>
                 <Button type="button" size="sm" variant="destructive" onClick={() => void remove(service)}>Eliminar</Button>
               </div>
             </div>

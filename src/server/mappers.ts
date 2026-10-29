@@ -11,6 +11,7 @@ import type {
 
 type BookingWithService = Booking & {
   service: Pick<Service, "name" | "currency" | "priceCents" | "durationMode" | "durationMinutes" | "durationMinMinutes">;
+  staff?: { name: string } | null;
   tenant?: { name: string };
 };
 
@@ -22,6 +23,7 @@ export function toPublicTenant(tenant: Tenant): PublicTenant {
     niche: tenant.niche,
     logoUrl: tenant.logoUrl,
     address: tenant.address,
+    headerText: tenant.headerText,
     googleMapsUrl: tenant.googleMapsUrl,
     primaryColor: tenant.primaryColor,
     secondaryColor: tenant.secondaryColor,
@@ -41,6 +43,7 @@ export function toAdminTenant(
     trialEndsAt: tenant.trialEndsAt?.toISOString() ?? null,
     bookingsOpen: subscriptionAcceptsBookings(tenant),
     hasStripeCustomer: Boolean(tenant.stripeCustomerId),
+    listed: tenant.listed,
     minNoticeMinutes: tenant.minNoticeMinutes,
     bookingWindowDays: tenant.bookingWindowDays,
     slotIntervalMinutes: tenant.slotIntervalMinutes,
@@ -83,6 +86,9 @@ export function toBookingDto(booking: BookingWithService): BookingDto {
     priceCents: sessionPriceCents(booking.service, Math.max(1, Math.round((booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000))),
     currency: booking.service.currency,
     serviceName: booking.service.name,
+    serviceId: booking.serviceId,
+    staffId: booking.staffId,
+    staffName: booking.staff?.name ?? null,
     customFields: booking.customFields,
     notes: booking.notes,
     createdAt: booking.createdAt.toISOString(),
@@ -100,6 +106,7 @@ export function toBookingReceipt(booking: BookingWithService): BookingReceipt {
     depositCents: booking.depositCents,
     currency: booking.service.currency,
     serviceName: booking.service.name,
+    staffName: booking.staff?.name ?? null,
     cancelToken: booking.cancelToken,
     tenantName: booking.tenant?.name ?? "",
   };

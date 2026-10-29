@@ -12,6 +12,7 @@ import { BOOKING_STATUS_LABEL, formatCents, formatDateTime } from "@/lib/format"
 type CancelView = {
   tenantName: string;
   serviceName: string;
+  staffName: string | null;
   startsAt: string;
   status: keyof typeof BOOKING_STATUS_LABEL;
   depositStatus: string;
@@ -83,7 +84,7 @@ export function CancelBooking() {
         <CardHeader>
           <CardTitle>{booking?.status === "CANCELLED" ? "Cita anulada" : "Anular cita"}</CardTitle>
           <CardDescription>
-            {booking ? `${booking.tenantName} · ${booking.serviceName}` : "Cargando la cita…"}
+            {booking ? `${booking.tenantName} · ${booking.serviceName}${booking.staffName ? ` · ${booking.staffName}` : ""}` : "Cargando la cita…"}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">

@@ -23,7 +23,7 @@ export default async function TenantPage({ params }: PageProps) {
   return (
     <>
       <JsonLd data={tenantJsonLd(site)} />
-      <TenantHome tenant={site.tenant} services={site.services} hours={site.hours} rating={site.rating} />
+      <TenantHome tenant={site.tenant} services={site.services} hours={site.hours} />
     </>
   );
 }
