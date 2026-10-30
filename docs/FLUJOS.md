@@ -104,7 +104,9 @@ El menú del panel tiene cuatro sitios, más el enlace a la página pública y *
 
 ### La agenda
 
-Al abrir el panel está el día de hoy. Arriba hay tres cifras del mes en curso, en hora de Madrid:
+Al abrir el panel está el día de hoy. Lo primero es la siguiente cita que sigue abierta: la hora, el nombre y el servicio. Si ya ha empezado y no ha terminado, el aviso dice **Ahora** y enseña hasta qué hora. Si no hay ninguna por delante, lo dice. Pulsarlo abre ese día en la lista.
+
+Debajo hay tres cifras del mes en curso, en hora de Madrid:
 
 - citas de hoy;
 - ingresos previstos del mes, sumando el precio del servicio de las citas pendientes, confirmadas y completadas;

@@ -48,7 +48,7 @@ export async function slotsForDay(
   date: string,
   durationMinutes?: number,
   staffId?: string | null,
-  options: Pick<SlotOptions, "skipNotice" | "skipWindow"> = {},
+  options: Pick<SlotOptions, "skipNotice" | "skipWindow" | "ignoreBookingId" | "exactDuration"> = {},
 ): Promise<SlotDay> {
   const closure = await closureOnDate(tenantId, date);
   if (closure) return { slots: [], closure, unavailable: closure, bookingWindowDays: null };
@@ -67,7 +67,7 @@ export async function getAvailableSlots(
   date: string,
   durationMinutes?: number,
   staffId?: string | null,
-  options: Pick<SlotOptions, "skipNotice" | "skipWindow"> = {},
+  options: Pick<SlotOptions, "skipNotice" | "skipWindow" | "ignoreBookingId" | "exactDuration"> = {},
 ): Promise<string[]> {
   if (!isDateInput(date)) {
     throw new ApiError(400, "La fecha tiene que ser YYYY-MM-DD", "INVALID_DATE");
@@ -75,7 +75,14 @@ export async function getAvailableSlots(
   return db(() => listOfferedSlots(prisma, tenantId, serviceId, date, Date.now(), durationMinutes, { ...options, staffId }));
 }
 
-type SlotOptions = { staffId?: string | null; ignoreBookings?: boolean; skipNotice?: boolean; skipWindow?: boolean };
+type SlotOptions = {
+  staffId?: string | null;
+  ignoreBookings?: boolean;
+  ignoreBookingId?: string;
+  exactDuration?: boolean;
+  skipNotice?: boolean;
+  skipWindow?: boolean;
+};
 
 export async function listOfferedSlots(
   client: SlotDb,
@@ -94,7 +101,7 @@ export async function listOfferedSlots(
   if (!options.skipWindow && date > addCalendarDays(todayInBusinessZone(new Date(now)), rules.bookingWindowDays)) return [];
 
   const service = await client.service.findFirst({
-    where: { id: serviceId, tenantId, isActive: true },
+    where: { id: serviceId, tenantId, ...(options.exactDuration ? {} : { isActive: true }) },
   });
   if (!service) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
 
@@ -104,14 +111,26 @@ export async function listOfferedSlots(
   });
   if (hours.length === 0) return [];
 
-  const minutes = acceptedDuration(service, durationMinutes, false);
-  if (minutes == null) throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
+  const minutes = options.exactDuration ? durationMinutes : acceptedDuration(service, durationMinutes, false);
+  if (minutes == null || !Number.isInteger(minutes) || minutes < 5 || minutes > 480) {
+    throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
+  }
   const limit = now + (options.skipNotice ? 0 : rules.minNoticeMinutes) * 60_000;
   const blocks = await client.timeBlock.findMany({ where: { tenantId, date } });
-  const shopBlocks: BusyWindow[] = blocks.map((block) => ({
-    start: minutesFromTime(block.startTime),
-    end: minutesFromTime(block.endTime),
-  }));
+  const pauses = await client.weeklyPause.findMany({
+    where: { tenantId, dayOfWeek: weekdayIndex(date) },
+    select: { startTime: true, endTime: true },
+  });
+  const shopBlocks: BusyWindow[] = [
+    ...blocks.map((block) => ({
+      start: minutesFromTime(block.startTime),
+      end: minutesFromTime(block.endTime),
+    })),
+    ...pauses.map((pause) => ({
+      start: minutesFromTime(pause.startTime),
+      end: minutesFromTime(pause.endTime),
+    })),
+  ];
 
   const people = await client.staff.findMany({
     where: { tenantId, isActive: true },
@@ -135,6 +154,7 @@ export async function listOfferedSlots(
           status: { in: ["PENDING", "CONFIRMED"] },
           startsAt: { lt: dayEnd },
           endsAt: { gt: dayStart },
+          ...(options.ignoreBookingId ? { id: { not: options.ignoreBookingId } } : {}),
         },
         select: { startsAt: true, endsAt: true, staffId: true },
       });

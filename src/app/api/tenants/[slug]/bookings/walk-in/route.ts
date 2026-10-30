@@ -21,7 +21,13 @@ export async function GET(request: Request, context: Context) {
       throw new ApiError(400, "La duración no es válida", "INVALID_DURATION");
     }
     const staffId = url.searchParams.get("staffId") || undefined;
-    const desk = { skipNotice: true, skipWindow: true } as const;
+    const except = url.searchParams.get("except") || undefined;
+    const desk = {
+      skipNotice: true,
+      skipWindow: true,
+      ignoreBookingId: except,
+      exactDuration: url.searchParams.get("exact") === "1",
+    };
     const month = url.searchParams.get("month") ?? "";
     if (month) {
       return NextResponse.json(await availabilityMonth(tenant, month, serviceId, duration, staffId, desk));

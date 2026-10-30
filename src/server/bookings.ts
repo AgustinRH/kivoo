@@ -17,6 +17,9 @@ export async function listBookings(slug: string, request: Request) {
   const url = new URL(request.url);
   const status = url.searchParams.get("status");
   const date = url.searchParams.get("date");
+  const q = (url.searchParams.get("q") ?? "").trim();
+  const searching = q.length >= 2;
+  const digits = q.replace(/\D/g, "");
   const allowed = ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"];
   await db(() => attachSoleStaff(tenant.id, tenant.teamSize));
   const bookings = await db(() =>
@@ -24,7 +27,16 @@ export async function listBookings(slug: string, request: Request) {
       where: {
         tenantId: tenant.id,
         ...(status && allowed.includes(status) ? { status: status as "PENDING" } : {}),
-        ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ...(searching
+          ? {
+              OR: [
+                { customerName: { contains: q, mode: "insensitive" } },
+                { customerPhone: { contains: q, mode: "insensitive" } },
+                ...(digits.length >= 3 ? [{ customerPhone: { contains: digits } }] : []),
+              ],
+            }
+          : {}),
+        ...(!searching && date && /^\d{4}-\d{2}-\d{2}$/.test(date)
           ? {
               startsAt: {
                 gte: new Date(`${date}T00:00:00.000Z`),
@@ -34,10 +46,11 @@ export async function listBookings(slug: string, request: Request) {
           : {}),
       },
       include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } }, staff: { select: { name: true } } },
-      orderBy: { startsAt: date ? "asc" : "desc" },
+      orderBy: { startsAt: searching || !date ? "desc" : "asc" },
+      ...(searching ? { take: 40 } : {}),
     }),
   );
-  const filtered = date
+  const filtered = !searching && date
     ? bookings.filter((booking) => madridDate(booking.startsAt) === date)
     : bookings;
   return filtered.map(toBookingDto);
@@ -370,6 +383,122 @@ export async function assignBookingStaff(slug: string, bookingId: string, reques
         data: { staffId },
         include: { service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } }, staff: { select: { name: true } } },
       });
+    }),
+  );
+  return toBookingDto(booking);
+}
+
+export async function rescheduleBooking(
+  slug: string,
+  bookingId: string,
+  request: Request,
+  input: { date: string; time: string },
+) {
+  const tenant = await requireTenantAdmin(slug, request);
+  const today = todayInBusinessZone();
+  if (input.date < today) throw new ApiError(400, "Elige hoy o un día posterior", "INVALID_DATE");
+  if (input.date > addCalendarDays(today, 365)) throw new ApiError(400, "La fecha queda demasiado lejos", "INVALID_DATE");
+
+  const booking = await db(() =>
+    prisma.$transaction(async (tx) => {
+      await lockTenant(tx, tenant.id);
+      const current = await tx.booking.findFirst({
+        where: { id: bookingId, tenantId: tenant.id },
+        include: bookingInclude,
+      });
+      if (!current) throw new ApiError(404, "No existe esa reserva", "NOT_FOUND");
+      if (current.status !== "PENDING" && current.status !== "CONFIRMED") {
+        throw new ApiError(409, "Solo se puede mover una cita pendiente o confirmada", "INVALID_STATUS");
+      }
+      if (madridDate(current.startsAt) === input.date && madridTime(current.startsAt) === input.time) return current;
+
+      const minutes = Math.round((current.endsAt.getTime() - current.startsAt.getTime()) / 60_000);
+      if (minutes < 5 || minutes > 480) throw new ApiError(400, "La duración de la cita no se puede mover", "INVALID_DURATION");
+
+      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true } });
+      const seated = await tx.staff.findMany({
+        where: { tenantId: tenant.id, isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+        select: { id: true, services: { where: { serviceId: current.serviceId }, select: { serviceId: true } } },
+      });
+      const people = seated.filter((person) => person.services.length > 0);
+      const staffId = current.staffId ?? (people.length === 1 ? people[0].id : null);
+      if (!staffId || !people.some((person) => person.id === staffId)) {
+        throw new ApiError(400, "Elige quién atiende esta cita", "STAFF_REQUIRED");
+      }
+
+      const offered = await listOfferedSlots(tx, tenant.id, current.serviceId, input.date, Date.now(), minutes, {
+        staffId,
+        skipNotice: true,
+        skipWindow: true,
+        ignoreBookingId: current.id,
+        exactDuration: true,
+      });
+      if (!offered.includes(input.time)) {
+        const open = await listOfferedSlots(tx, tenant.id, current.serviceId, input.date, Date.now(), minutes, {
+          staffId,
+          skipNotice: true,
+          skipWindow: true,
+          ignoreBookings: true,
+          exactDuration: true,
+        });
+        if (open.includes(input.time)) throw new ApiError(409, "A esa hora ya hay alguien en la lista", "SLOT_TAKEN");
+        throw new ApiError(400, "Esa hora queda fuera del horario", "INVALID_TIME");
+      }
+
+      const { startsAt, endsAt } = slotOnDate(input.date, input.time, minutes);
+      const overlap = await tx.booking.findFirst({
+        where: {
+          id: { not: current.id },
+          tenantId: tenant.id,
+          status: { in: ["PENDING", "CONFIRMED"] },
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+          OR: [{ staffId }, { staffId: null }],
+        },
+        select: { id: true },
+      });
+      if (overlap) throw new ApiError(409, "A esa hora ya hay alguien en la lista", "SLOT_TAKEN");
+
+      return tx.booking.update({
+        where: { id: current.id },
+        data: { startsAt, endsAt, staffId },
+        include: bookingInclude,
+      });
+    }),
+  );
+  return toBookingDto(booking);
+}
+
+const bookingInclude = {
+  service: { select: { name: true, currency: true, priceCents: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } },
+  staff: { select: { name: true } },
+} as const;
+
+export async function updateBookingDetails(
+  slug: string,
+  bookingId: string,
+  request: Request,
+  input: { customerName: string; customerPhone?: string; notes?: string },
+) {
+  const tenant = await requireTenantAdmin(slug, request);
+  const current = await db(() =>
+    prisma.booking.findFirst({
+      where: { id: bookingId, tenantId: tenant.id },
+      select: { id: true },
+    }),
+  );
+  if (!current) throw new ApiError(404, "No existe esa reserva", "NOT_FOUND");
+  const booking = await db(() =>
+    prisma.booking.update({
+      where: { id: current.id },
+      data: {
+        customerName: input.customerName,
+        customerPhone: input.customerPhone ?? null,
+        notes: input.notes ?? null,
+      },
+      include: bookingInclude,
     }),
   );
   return toBookingDto(booking);

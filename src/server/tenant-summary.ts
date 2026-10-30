@@ -21,7 +21,8 @@ export async function tenantSummary(slug: string, request: Request) {
   const rangeStart = zonedDateTime(start, "00:00");
   const rangeEnd = zonedDateTime(nextMonth, "00:00");
 
-  const [hours, closures, blocks, bookings] = await db(() =>
+  const now = new Date();
+  const [hours, closures, blocks, bookings, nextBooking] = await db(() =>
     Promise.all([
       prisma.availability.findMany({ where: { tenantId: tenant.id } }),
       prisma.closure.findMany({
@@ -38,6 +39,22 @@ export async function tenantSummary(slug: string, request: Request) {
           startsAt: { gte: rangeStart, lt: rangeEnd },
         },
         include: { service: { select: { priceCents: true, currency: true, durationMode: true, durationMinutes: true, durationMinMinutes: true } } },
+      }),
+      prisma.booking.findFirst({
+        where: {
+          tenantId: tenant.id,
+          status: { in: ["PENDING", "CONFIRMED"] },
+          endsAt: { gt: now },
+        },
+        orderBy: { startsAt: "asc" },
+        select: {
+          id: true,
+          customerName: true,
+          startsAt: true,
+          endsAt: true,
+          service: { select: { name: true } },
+          staff: { select: { name: true } },
+        },
       }),
     ]),
   );
@@ -84,5 +101,16 @@ export async function tenantSummary(slug: string, request: Request) {
     monthRevenueCents,
     currency: bookings[0]?.service.currency ?? "eur",
     occupancyPercent: openMinutes === 0 ? null : Math.round((bookedMinutes / openMinutes) * 1000) / 10,
+    next: nextBooking
+      ? {
+          id: nextBooking.id,
+          customerName: nextBooking.customerName,
+          serviceName: nextBooking.service.name,
+          staffName: nextBooking.staff?.name ?? null,
+          startsAt: nextBooking.startsAt.toISOString(),
+          endsAt: nextBooking.endsAt.toISOString(),
+          inProgress: nextBooking.startsAt.getTime() <= now.getTime(),
+        }
+      : null,
   };
 }

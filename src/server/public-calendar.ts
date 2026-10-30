@@ -21,7 +21,7 @@ export async function availabilityMonth(
   serviceId?: string,
   durationMinutes?: number,
   staffId?: string | null,
-  options: { skipNotice?: boolean; skipWindow?: boolean } = {},
+  options: { skipNotice?: boolean; skipWindow?: boolean; ignoreBookingId?: string; exactDuration?: boolean } = {},
 ) {
   if (!MONTH.test(month)) throw new ApiError(400, "El mes tiene que ser YYYY-MM", "INVALID_DATE");
   const today = todayInBusinessZone();
@@ -65,16 +65,18 @@ async function markOpenDays(
   durationMinutes: number | undefined,
   staffId: string | null | undefined,
   days: { date: string; state: PublicDayState }[],
-  options: { skipNotice?: boolean; skipWindow?: boolean } = {},
+  options: { skipNotice?: boolean; skipWindow?: boolean; ignoreBookingId?: string; exactDuration?: boolean } = {},
 ) {
   const service = await db(() =>
     prisma.service.findFirst({
-      where: { id: serviceId, tenantId, isActive: true },
+      where: { id: serviceId, tenantId, ...(options.exactDuration ? {} : { isActive: true }) },
     }),
   );
   if (!service) throw new ApiError(404, "El servicio no está disponible", "NOT_FOUND");
-  const minutes = acceptedDuration(service, durationMinutes, false);
-  if (minutes == null) throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
+  const minutes = options.exactDuration ? durationMinutes : acceptedDuration(service, durationMinutes, false);
+  if (minutes == null || !Number.isInteger(minutes) || minutes < 5 || minutes > 480) {
+    throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
+  }
 
   const openDays = days.filter((day) => day.state === "open");
   const now = Date.now();

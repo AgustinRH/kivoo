@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { DateCalendar, type CalendarDayState } from "@/components/date-calendar";
+import { RegularsPicker } from "@/components/regulars-picker";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
@@ -263,6 +264,7 @@ export function AvailableSlotsDialog({
                 {pick?.serviceId === group.serviceId && pick.minutes === group.minutes && pick.staffId === group.staffId ? (
                   <form className="grid gap-3 rounded-lg bg-muted p-3" onSubmit={(event) => void addPerson(event)}>
                     <p className="text-sm font-medium">{chosen}</p>
+                    <RegularsPicker slug={slug} name={name} phone={phone} onPick={(person) => { setName(person.name); setPhone(person.phone); }} />
                     <label className="flex flex-col gap-1 text-sm">
                       Nombre
                       <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required minLength={2} />

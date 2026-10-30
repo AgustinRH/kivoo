@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AvailableSlotsDialog } from "@/components/available-slots-dialog";
+import { BookingDetailsDialog } from "@/components/booking-details-dialog";
+import { RegularsPicker } from "@/components/regulars-picker";
+import { RescheduleDialog } from "@/components/reschedule-dialog";
 import { DateCalendar, type CalendarDayState } from "@/components/date-calendar";
 import { BookingStatusBadge, DepositStatusBadge } from "@/components/status-badge";
 import { Dialog } from "@base-ui/react/dialog";
@@ -21,6 +24,15 @@ type TenantSummary = {
   monthRevenueCents: number;
   currency: string;
   occupancyPercent: number | null;
+  next: {
+    id: string;
+    customerName: string;
+    serviceName: string;
+    staffName: string | null;
+    startsAt: string;
+    endsAt: string;
+    inProgress: boolean;
+  } | null;
 };
 
 type StaffChoice = { id: string; name: string; photoUrl: string | null; isActive: boolean; serviceIds: string[] };
@@ -57,6 +69,11 @@ export function AgendaPanel() {
   const [walkOpen, setWalkOpen] = useState(false);
   const [availOpen, setAvailOpen] = useState(false);
   const [availDate, setAvailDate] = useState(today);
+  const [moveBooking, setMoveBooking] = useState<BookingDto | null>(null);
+  const [editBooking, setEditBooking] = useState<BookingDto | null>(null);
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<BookingDto[]>([]);
+  const [searching, setSearching] = useState(false);
   const [walkError, setWalkError] = useState<string | null>(null);
   const [summary, setSummary] = useState<TenantSummary | null>(null);
   const [summaryVersion, setSummaryVersion] = useState(0);
@@ -144,6 +161,34 @@ export function AgendaPanel() {
       active = false;
     };
   }, [slug, status, date]);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (!slug || term.length < 2) {
+      setMatches([]);
+      setSearching(false);
+      return;
+    }
+    let active = true;
+    setSearching(true);
+    const handle = window.setTimeout(() => {
+      void apiFetch<{ bookings: BookingDto[] }>(`/api/tenants/${slug}/bookings?q=${encodeURIComponent(term)}`)
+        .then((payload) => {
+          if (!active) return;
+          setMatches(payload.bookings);
+          setSearching(false);
+        })
+        .catch(() => {
+          if (!active) return;
+          setMatches([]);
+          setSearching(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [slug, query]);
 
   const onWalkMonth = useCallback((month: string) => {
     setWalkMonth((current) => (current === month ? current : month));
@@ -363,6 +408,10 @@ export function AgendaPanel() {
         ) : null}
         <p className="sr-only">{formatDateTime(booking.startsAt)}</p>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id} onClick={() => setEditBooking(booking)}>Corregir</Button>
+          {booking.status === "PENDING" || booking.status === "CONFIRMED" ? (
+            <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id} onClick={() => setMoveBooking(booking)}>Cambiar hora</Button>
+          ) : null}
           <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "COMPLETED" || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "COMPLETED")}>Completar</Button>
           <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "NO_SHOW" || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "NO_SHOW")}>No asistió</Button>
           <Button type="button" size="sm" variant="destructive" className="w-full sm:w-auto" disabled={busyId === booking.id || booking.status === "CANCELLED"} onClick={() => void setBookingStatus(booking.id, "CANCELLED")}>Cancelar</Button>
@@ -377,6 +426,29 @@ export function AgendaPanel() {
         <p className="text-sm text-muted-foreground">Agenda</p>
         <h1 className="text-2xl font-medium tracking-tight">{tenant?.name ?? slug}</h1>
       </div>
+      {summary?.next ? (
+        <button
+          type="button"
+          className="rounded-lg bg-muted px-3 py-3 text-left"
+          onClick={() => {
+            setDate(madridDate(new Date(summary.next!.startsAt)));
+            setQuery("");
+          }}
+        >
+          <p className="text-xs text-muted-foreground">{summary.next.inProgress ? "Ahora" : "Siguiente cita"}</p>
+          <p className="text-lg font-medium">
+            {madridDate(new Date(summary.next.startsAt)) === today ? "" : `${formatDay(madridDate(new Date(summary.next.startsAt)))} · `}
+            {madridTime(new Date(summary.next.startsAt))}
+            {summary.next.inProgress ? `–${madridTime(new Date(summary.next.endsAt))}` : ""}
+            {` · ${summary.next.customerName} · ${summary.next.serviceName}`}
+            {summary.next.staffName ? ` · ${summary.next.staffName}` : ""}
+          </p>
+        </button>
+      ) : summary ? (
+        <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">No hay más citas por delante.</p>
+      ) : (
+        <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">Buscando la siguiente cita…</p>
+      )}
       <section className="grid gap-2 sm:grid-cols-3">
         <div className="rounded-lg bg-muted px-3 py-3">
           <p className="text-xs text-muted-foreground">Citas de hoy</p>
@@ -424,6 +496,10 @@ export function AgendaPanel() {
             Hoy
           </Button>
         ) : null}
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm sm:max-w-xs">
+          Buscar
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nombre o teléfono" />
+        </label>
         <div className="grid gap-2 sm:ml-auto sm:flex">
           <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => { setAvailDate(date || today); setAvailOpen(true); }}>
             Citas disponibles
@@ -433,6 +509,57 @@ export function AgendaPanel() {
           </Button>
         </div>
       </div>
+      {query.trim().length >= 2 ? (
+        <section className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">{searching ? "Buscando…" : matches.length === 0 ? "No hay citas con ese nombre o teléfono." : `${matches.length === 1 ? "1 cita" : `${matches.length} citas`}`}</p>
+          {matches.map((booking) => (
+            <article key={booking.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <span>
+                {booking.customerName} · {formatDay(madridDate(new Date(booking.startsAt)))} · {madridTime(new Date(booking.startsAt))} · {booking.serviceName}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDate(madridDate(new Date(booking.startsAt)));
+                  setQuery("");
+                }}
+              >
+                Ver en la agenda
+              </Button>
+            </article>
+          ))}
+        </section>
+      ) : null}
+      <BookingDetailsDialog
+        slug={slug}
+        booking={editBooking}
+        open={editBooking !== null}
+        onOpenChange={(next) => {
+          if (!next) setEditBooking(null);
+        }}
+        onSaved={(updated) => {
+          setBookings((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+          setMatches((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+          setNotice(`Datos de ${updated.customerName} actualizados.`);
+          setEditBooking(null);
+        }}
+      />
+      <RescheduleDialog
+        slug={slug}
+        booking={moveBooking}
+        open={moveBooking !== null}
+        onOpenChange={(next) => {
+          if (!next) setMoveBooking(null);
+        }}
+        onMoved={(updated) => {
+          setBookings((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+          setSummaryVersion((current) => current + 1);
+          setNotice(`${updated.customerName} pasa al ${formatDay(madridDate(new Date(updated.startsAt)))} a las ${madridTime(new Date(updated.startsAt))}.`);
+          setMoveBooking(null);
+        }}
+      />
       <AvailableSlotsDialog
         slug={slug}
         open={availOpen}
@@ -462,6 +589,7 @@ export function AgendaPanel() {
               Para quien llega sin reserva. Queda confirmada, sin anticipo. Solo días y horas dentro del horario, sin pisar otra cita.
             </Dialog.Description>
             <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => void addWalkIn(event)}>
+              <RegularsPicker slug={slug} name={name} phone={phone} onPick={(person) => { setName(person.name); setPhone(person.phone); }} />
               <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                 Nombre
                 <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required minLength={2} />

@@ -125,6 +125,7 @@ model Tenant {
   availability Availability[]
   closures     Closure[]
   timeBlocks   TimeBlock[]
+  weeklyPauses WeeklyPause[]
   users        User[]
   reviews      Review[]
   favorites    Favorite[]
@@ -319,6 +320,20 @@ model TimeBlock {
 
   @@index([tenantId, date])
   @@map("time_blocks")
+}
+
+/// Pausa que se repite cada semana, por ejemplo la comida. dayOfWeek: 0 domingo … 6 sábado.
+model WeeklyPause {
+  id        String  @id @default(cuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String  @db.VarChar(5)
+  endTime   String  @db.VarChar(5)
+  note      String? @db.VarChar(160)
+
+  @@index([tenantId, dayOfWeek])
+  @@map("weekly_pauses")
 }
 
 /// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. CLIENT no tiene negocio. SUPER_ADMIN tampoco.

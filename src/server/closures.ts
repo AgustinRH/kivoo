@@ -1,3 +1,4 @@
+import { spanishNationalHolidays } from "@/lib/holidays";
 import { addCalendarDays, datesBetween, todayInBusinessZone } from "@/lib/time";
 import type { ClosureRangeInput, DeleteClosuresInput } from "@/lib/validators";
 import { ApiError } from "@/server/http";
@@ -50,6 +51,38 @@ export async function addClosures(slug: string, request: Request, input: Closure
     ),
   );
   return listClosures(slug, request);
+}
+
+export async function addHolidayClosures(slug: string, request: Request, year: number): Promise<{ closures: ClosureDto[]; added: number }> {
+  const tenant = await requireTenantAdmin(slug, request);
+  const today = todayInBusinessZone();
+  const currentYear = Number(today.slice(0, 4));
+  if (year !== currentYear && year !== currentYear + 1) {
+    throw new ApiError(400, "Puedes cerrar los festivos de este año o del siguiente", "RANGE");
+  }
+  const latest = addCalendarDays(today, 730);
+  const dates = spanishNationalHolidays(year).filter((holiday) => holiday.date >= today && holiday.date <= latest);
+  const existing = await db(() =>
+    prisma.closure.findMany({
+      where: { tenantId: tenant.id, date: { in: dates.map((holiday) => holiday.date) } },
+      select: { date: true },
+    }),
+  );
+  const taken = new Set(existing.map((row) => row.date));
+  const fresh = dates.filter((holiday) => !taken.has(holiday.date));
+  if (fresh.length > 0) {
+    await db(() =>
+      prisma.closure.createMany({
+        data: fresh.map((holiday) => ({
+          tenantId: tenant.id,
+          date: holiday.date,
+          kind: "CLOSED" as const,
+          note: holiday.name,
+        })),
+      }),
+    );
+  }
+  return { closures: await listClosures(slug, request), added: fresh.length };
 }
 
 export async function removeClosures(slug: string, request: Request, input: DeleteClosuresInput): Promise<ClosureDto[]> {

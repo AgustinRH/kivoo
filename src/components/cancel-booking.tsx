@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { DateCalendar, type CalendarDayState } from "@/components/date-calendar";
 import { useAccountSession } from "@/components/use-account-session";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { BOOKING_STATUS_LABEL, formatCents, formatDateTime } from "@/lib/format";
+import { madridDate, madridTime } from "@/lib/time";
 
 type CancelView = {
   tenantName: string;
@@ -30,6 +32,17 @@ export function CancelBooking() {
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveDay, setMoveDay] = useState("");
+  const [moveMonth, setMoveMonth] = useState("");
+  const [dayState, setDayState] = useState<Record<string, CalendarDayState>>({});
+  const [slots, setSlots] = useState<string[]>([]);
+  const [slotsReady, setSlotsReady] = useState(false);
+  const [moveTime, setMoveTime] = useState("");
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const onMonthChange = useCallback((next: string) => {
+    setMoveMonth((current) => (current === next ? current : next));
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -65,6 +78,64 @@ export function CancelBooking() {
     }
   }
 
+  useEffect(() => {
+    if (!moving || !token || !moveMonth) return;
+    let active = true;
+    void apiFetch<{ days: { date: string; state: CalendarDayState }[] }>(`/api/cita/${token}?month=${moveMonth}`)
+      .then((payload) => {
+        if (!active) return;
+        const next: Record<string, CalendarDayState> = {};
+        for (const day of payload.days) next[day.date] = day.state;
+        setDayState((current) => ({ ...current, ...next }));
+      })
+      .catch(() => {
+        if (active) setDayState({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [moving, token, moveMonth]);
+
+  useEffect(() => {
+    if (!moving || !token || !moveDay) return;
+    let active = true;
+    setSlotsReady(false);
+    void apiFetch<{ slots: string[] }>(`/api/cita/${token}?date=${moveDay}`)
+      .then((payload) => {
+        if (!active) return;
+        setSlots(payload.slots);
+        setMoveTime((current) => (payload.slots.includes(current) ? current : ""));
+        setSlotsReady(true);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setSlots([]);
+        setMoveError(caught instanceof ApiClientError ? caught.message : "No se pudieron cargar los huecos");
+        setSlotsReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [moving, token, moveDay]);
+
+  async function move() {
+    if (!moveTime) return;
+    setPending(true);
+    setMoveError(null);
+    try {
+      const next = await apiFetch<CancelView>(`/api/cita/${token}`, {
+        method: "PATCH",
+        body: JSON.stringify({ date: moveDay, time: moveTime }),
+      });
+      setBooking(next);
+      setMoving(false);
+    } catch (caught) {
+      setMoveError(caught instanceof ApiClientError ? caught.message : "No se pudo mover la cita");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function cancel() {
     setPending(true);
     setError(null);
@@ -82,7 +153,7 @@ export function CancelBooking() {
     <main className="mx-auto flex w-full max-w-xl flex-col px-4 py-10">
       <Card>
         <CardHeader>
-          <CardTitle>{booking?.status === "CANCELLED" ? "Cita anulada" : "Anular cita"}</CardTitle>
+          <CardTitle>{booking?.status === "CANCELLED" ? "Cita anulada" : "Tu cita"}</CardTitle>
           <CardDescription>
             {booking ? `${booking.tenantName} · ${booking.serviceName}${booking.staffName ? ` · ${booking.staffName}` : ""}` : "Cargando la cita…"}
           </CardDescription>
@@ -116,9 +187,51 @@ export function CancelBooking() {
                 <p>Cierra la sesión del negocio si quieres guardar esta cita en una cuenta de cliente.</p>
               ) : null}
               {booking.canCancel ? (
-                <Button type="button" variant="destructive" className="w-full sm:w-fit" disabled={pending} onClick={() => void cancel()}>
-                  {pending ? "Anulando…" : "Anular cita"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-fit"
+                    disabled={pending}
+                    onClick={() => {
+                      const day = madridDate(new Date(booking.startsAt));
+                      setMoveDay(day);
+                      setMoveMonth(day.slice(0, 7));
+                      setMoveTime("");
+                      setMoveError(null);
+                      setMoving((current) => !current);
+                    }}
+                  >
+                    Cambiar hora
+                  </Button>
+                  <Button type="button" variant="destructive" className="w-full sm:w-fit" disabled={pending} onClick={() => void cancel()}>
+                    {pending ? "Anulando…" : "Anular cita"}
+                  </Button>
+                </div>
+              ) : null}
+              {moving && booking.canCancel ? (
+                <div className="flex flex-col gap-3">
+                  <p>Elige otro hueco libre. Se mantiene el servicio, la duración y quién te atiende.</p>
+                  <DateCalendar value={moveDay} onChange={setMoveDay} dayState={dayState} onMonthChange={onMonthChange} />
+                  {!slotsReady ? <p className="text-muted-foreground">Cargando huecos…</p> : null}
+                  {slotsReady && slots.length === 0 ? <p className="text-muted-foreground">No hay huecos libres ese día.</p> : null}
+                  <div className="flex flex-wrap gap-2">
+                    {slots.map((slot) => (
+                      <Button key={slot} type="button" size="sm" variant={slot === moveTime ? "default" : "outline"} className="min-h-11 min-w-16" onClick={() => setMoveTime(slot)}>
+                        {slot}
+                      </Button>
+                    ))}
+                  </div>
+                  {moveError ? <p role="alert" className="text-destructive">{moveError}</p> : null}
+                  <Button
+                    type="button"
+                    className="w-full sm:w-fit"
+                    disabled={pending || !moveTime || (moveDay === madridDate(new Date(booking.startsAt)) && moveTime === madridTime(new Date(booking.startsAt)))}
+                    onClick={() => void move()}
+                  >
+                    {pending ? "Moviendo…" : "Mover a este hueco"}
+                  </Button>
+                </div>
               ) : null}
             </>
           ) : null}

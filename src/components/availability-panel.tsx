@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { addCalendarDays, todayInBusinessZone } from "@/lib/time";
+import { addCalendarDays, todayInBusinessZone, WEEKDAYS } from "@/lib/time";
 
 type ClosureKind = "CLOSED" | "VACATION";
 
 type ClosureRow = { date: string; kind: ClosureKind; note: string | null };
 
 type BlockRow = { id: string; date: string; startTime: string; endTime: string; note: string | null };
+
+type PauseRow = { id: string; dayOfWeek: number; dayLabel: string; startTime: string; endTime: string; note: string | null };
 
 type ClosureGroup = { from: string; to: string; kind: ClosureKind; note: string | null; dates: string[] };
 
@@ -47,6 +49,11 @@ export function AvailabilityPanel() {
   const [days, setDays] = useState<OpeningDayDraft[] | null>(null);
   const [closures, setClosures] = useState<ClosureRow[] | null>(null);
   const [blocks, setBlocks] = useState<BlockRow[] | null>(null);
+  const [pauses, setPauses] = useState<PauseRow[] | null>(null);
+  const [pauseDays, setPauseDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [pauseStart, setPauseStart] = useState("14:00");
+  const [pauseEnd, setPauseEnd] = useState("15:00");
+  const [pauseNote, setPauseNote] = useState("");
   const [blockDate, setBlockDate] = useState(todayInBusinessZone());
   const [blockStart, setBlockStart] = useState("16:00");
   const [blockEnd, setBlockEnd] = useState("18:00");
@@ -67,12 +74,14 @@ export function AvailabilityPanel() {
       apiFetch<{ days: Array<{ dayOfWeek: number; startTime: string; endTime: string }> }>(`/api/tenants/${slug}/availability`),
       apiFetch<{ closures: ClosureRow[] }>(`/api/tenants/${slug}/closures`),
       apiFetch<{ blocks: BlockRow[] }>(`/api/tenants/${slug}/blocks`),
+      apiFetch<{ pauses: PauseRow[] }>(`/api/tenants/${slug}/pauses`),
     ])
-      .then(([hours, closed, blocked]) => {
+      .then(([hours, closed, blocked, weekly]) => {
         if (!active) return;
         setDays(openingDaysFromSaved(hours.days));
         setClosures(closed.closures);
         setBlocks(blocked.blocks);
+        setPauses(weekly.pauses);
         setError(null);
       })
       .catch((caught: unknown) => {
@@ -184,7 +193,68 @@ export function AvailabilityPanel() {
     }
   }
 
+  async function closeHolidays(year: number) {
+    setClosurePending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await apiFetch<{ closures: ClosureRow[]; added: number }>(`/api/tenants/${slug}/closures/holidays`, {
+        method: "POST",
+        body: JSON.stringify({ year }),
+      });
+      setClosures(payload.closures);
+      setNotice(payload.added === 0 ? `Los festivos de ${year} que quedan ya estaban cerrados.` : `Festivos de ${year} cerrados.`);
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught.message : "No se pudieron cerrar los festivos");
+    } finally {
+      setClosurePending(false);
+    }
+  }
+
+  async function addPause(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setClosurePending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await apiFetch<{ pauses: PauseRow[] }>(`/api/tenants/${slug}/pauses`, {
+        method: "POST",
+        body: JSON.stringify({ days: pauseDays, startTime: pauseStart, endTime: pauseEnd, note: pauseNote }),
+      });
+      setPauses(payload.pauses);
+      setPauseNote("");
+      setNotice("Pausa semanal guardada.");
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught.message : "No se pudo guardar la pausa");
+    } finally {
+      setClosurePending(false);
+    }
+  }
+
+  async function clearPause(id: string) {
+    setClosurePending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await apiFetch<{ pauses: PauseRow[] }>(`/api/tenants/${slug}/pauses`, {
+        method: "DELETE",
+        body: JSON.stringify({ ids: [id] }),
+      });
+      setPauses(payload.pauses);
+      setNotice("Pausa quitada.");
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught.message : "No se pudo quitar la pausa");
+    } finally {
+      setClosurePending(false);
+    }
+  }
+
+  function togglePauseDay(dayOfWeek: number) {
+    setPauseDays((current) => (current.includes(dayOfWeek) ? current.filter((day) => day !== dayOfWeek) : [...current, dayOfWeek]));
+  }
+
   const groups = closures ? groupClosures(closures) : [];
+  const holidayYear = Number(todayInBusinessZone().slice(0, 4));
 
   return (
     <main className="flex flex-col gap-4 px-4 py-6">
@@ -243,6 +313,15 @@ export function AvailabilityPanel() {
               {closurePending ? "Guardando…" : "Marcar días"}
             </Button>
           </form>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={closurePending} onClick={() => void closeHolidays(holidayYear)}>
+              Cerrar festivos de {holidayYear}
+            </Button>
+            <Button type="button" variant="outline" disabled={closurePending} onClick={() => void closeHolidays(holidayYear + 1)}>
+              Cerrar festivos de {holidayYear + 1}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Son los festivos nacionales que quedan de ese año. Los de tu comunidad o tu ciudad se marcan a mano.</p>
           {!closures ? <p className="text-sm text-muted-foreground">Cargando días cerrados…</p> : null}
           {closures && groups.length === 0 ? <p className="text-sm text-muted-foreground">No hay días cerrados por delante.</p> : null}
           <ul className="flex flex-col gap-2">
@@ -302,6 +381,59 @@ export function AvailabilityPanel() {
                 </span>
                 <Button type="button" size="sm" variant="outline" disabled={closurePending} onClick={() => void clearBlock(block.id)}>
                   Abrir
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Pausa que se repite</CardTitle>
+          <CardDescription>
+            Por ejemplo, la comida de lunes a viernes. Cada semana esas horas dejan de ofrecerse. Las citas que ya existan siguen en la agenda.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <form onSubmit={(event) => void addPause(event)} className="flex flex-col gap-3">
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="mb-1 text-sm">Días</legend>
+              {WEEKDAYS.map((day) => (
+                <label key={day.dayOfWeek} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm">
+                  <input type="checkbox" checked={pauseDays.includes(day.dayOfWeek)} onChange={() => togglePauseDay(day.dayOfWeek)} />
+                  {day.label}
+                </label>
+              ))}
+            </fieldset>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-sm">
+                Desde
+                <Input type="time" required value={pauseStart} onChange={(event) => setPauseStart(event.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Hasta
+                <Input type="time" required value={pauseEnd} onChange={(event) => setPauseEnd(event.target.value)} />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 text-sm">
+              Nota
+              <Input value={pauseNote} maxLength={160} placeholder="Opcional. Solo la ves tú." onChange={(event) => setPauseNote(event.target.value)} />
+            </label>
+            <Button type="submit" disabled={closurePending || pauseDays.length === 0} className="w-fit">
+              {closurePending ? "Guardando…" : "Guardar pausa"}
+            </Button>
+          </form>
+          {!pauses ? <p className="text-sm text-muted-foreground">Cargando pausas…</p> : null}
+          {pauses && pauses.length === 0 ? <p className="text-sm text-muted-foreground">No hay una pausa semanal.</p> : null}
+          <ul className="flex flex-col gap-2">
+            {(pauses ?? []).map((pause) => (
+              <li key={pause.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+                <span>
+                  {pause.dayLabel} · {pause.startTime}–{pause.endTime}
+                  {pause.note ? ` · ${pause.note}` : ""}
+                </span>
+                <Button type="button" size="sm" variant="outline" disabled={closurePending} onClick={() => void clearPause(pause.id)}>
+                  Quitar
                 </Button>
               </li>
             ))}

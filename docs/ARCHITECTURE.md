@@ -69,6 +69,7 @@ The public month endpoint marks each date `open`, `closed`, `vacation`, `past`, 
 - Today’s count is how many of those start today.
 - Expected revenue is the sum of service prices, not the deposits.
 - Occupancy is booked minutes divided by open minutes. Open minutes are the weekly ranges, minus full-day closures, minus the part of a time block that sits inside a range. The percentage keeps one decimal. A month with no open minutes returns null.
+- `next` is the earliest pending or confirmed booking that has not ended yet. It carries the customer, the service, the staff name when there is one, and `inProgress` when the start is already in the past. It is null when nothing is left ahead. Completed, cancelled, and no-show visits are not candidates. The agenda shows that visit above the three figures and opens its day when the owner presses it.
 
 ## Client cancellation and calendar
 

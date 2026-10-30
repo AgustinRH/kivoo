@@ -390,7 +390,23 @@ export const assignBookingStaffSchema = z.object({
   staffId: z.string().trim().min(1),
 });
 
-export const updateBookingPatchSchema = z.union([updateBookingStatusSchema, assignBookingStaffSchema]);
+export const rescheduleBookingSchema = z.object({
+  date: civilDate,
+  time: clockTime,
+});
+
+export const updateBookingDetailsSchema = z.object({
+  customerName: z.string().trim().min(2, "Escribe el nombre").max(80),
+  customerPhone: optionalText(30),
+  notes: optionalText(1000),
+});
+
+export const updateBookingPatchSchema = z.union([
+  updateBookingStatusSchema,
+  assignBookingStaffSchema,
+  updateBookingDetailsSchema,
+  rescheduleBookingSchema,
+]);
 
 export const walkInBookingSchema = z.object({
   serviceId: z.string().trim().min(1),
@@ -480,6 +496,26 @@ export const timeBlockSchema = z
 export const deleteTimeBlocksSchema = z.object({
   ids: z.array(z.string().trim().min(1).max(40)).min(1).max(40),
 });
+
+export const holidayYearSchema = z.object({
+  year: z.number().int().min(2024).max(2100),
+});
+
+export const weeklyPauseSchema = z
+  .object({
+    days: z.array(z.number().int().min(0).max(6)).min(1, "Elige al menos un día").max(7),
+    startTime: clockTime,
+    endTime: clockTime,
+    note: z.string().trim().max(160).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.startTime >= value.endTime) {
+      ctx.addIssue({ code: "custom", path: ["endTime"], message: "La hora de fin tiene que ser posterior a la de inicio" });
+    }
+    if (new Set(value.days).size !== value.days.length) {
+      ctx.addIssue({ code: "custom", path: ["days"], message: "Ese día está repetido" });
+    }
+  });
 
 export const cancelTokenSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{8,80}$/, "El enlace no es válido");
 
