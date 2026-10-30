@@ -40,6 +40,7 @@ export async function updateTenantSettings(slug: string, request: Request, sessi
         minNoticeMinutes: input.minNoticeMinutes,
         bookingWindowDays: input.bookingWindowDays,
         slotIntervalMinutes: input.slotIntervalMinutes,
+        breakMinutes: input.breakMinutes,
       },
     }),
   );

@@ -428,6 +428,7 @@ export const tenantSettingsSchema = z
     minNoticeMinutes: z.number().int().min(0).max(10_080),
     bookingWindowDays: z.number().int().min(1).max(365),
     slotIntervalMinutes: z.number().int().min(5).max(240),
+    breakMinutes: z.number().int().min(0).max(240),
     currentPassword: z.string().max(200).optional(),
     newPassword: z.string().max(200).optional(),
   })

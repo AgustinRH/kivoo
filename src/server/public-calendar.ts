@@ -10,11 +10,22 @@ const MONTH = /^\d{4}-\d{2}$/;
 export type PublicDayState = "open" | "closed" | "vacation" | "past" | "window" | "free" | "booked";
 
 export async function publicMonth(slug: string, month: string, serviceId?: string, durationMinutes?: number, staffId?: string | null) {
-  if (!MONTH.test(month)) throw new ApiError(400, "El mes tiene que ser YYYY-MM", "INVALID_DATE");
   const tenant = await requireTenant(slug);
   assertListed(tenant);
+  return availabilityMonth(tenant, month, serviceId, durationMinutes, staffId);
+}
+
+export async function availabilityMonth(
+  tenant: { id: string; bookingWindowDays: number },
+  month: string,
+  serviceId?: string,
+  durationMinutes?: number,
+  staffId?: string | null,
+  options: { skipNotice?: boolean; skipWindow?: boolean } = {},
+) {
+  if (!MONTH.test(month)) throw new ApiError(400, "El mes tiene que ser YYYY-MM", "INVALID_DATE");
   const today = todayInBusinessZone();
-  const lastBookable = addCalendarDays(today, tenant.bookingWindowDays);
+  const lastBookable = addCalendarDays(today, options.skipWindow ? 365 : tenant.bookingWindowDays);
   const start = `${month}-01`;
   const [year, monthNumber] = month.split("-").map(Number);
   const nextMonth = monthNumber === 12 ? `${year + 1}-01-01` : `${year}-${String(monthNumber + 1).padStart(2, "0")}-01`;
@@ -44,7 +55,7 @@ export async function publicMonth(slug: string, month: string, serviceId?: strin
     else if (closure === "CLOSED" || !openWeekdays.has(weekdayIndex(date))) state = "closed";
     days.push({ date, state });
   }
-  if (serviceId) await markOpenDays(tenant.id, serviceId, durationMinutes, staffId, days);
+  if (serviceId) await markOpenDays(tenant.id, serviceId, durationMinutes, staffId, days, options);
   return { days };
 }
 
@@ -54,6 +65,7 @@ async function markOpenDays(
   durationMinutes: number | undefined,
   staffId: string | null | undefined,
   days: { date: string; state: PublicDayState }[],
+  options: { skipNotice?: boolean; skipWindow?: boolean } = {},
 ) {
   const service = await db(() =>
     prisma.service.findFirst({
@@ -67,7 +79,7 @@ async function markOpenDays(
   const openDays = days.filter((day) => day.state === "open");
   const now = Date.now();
   for (const day of openDays) {
-    const free = await listOfferedSlots(prisma, tenantId, serviceId, day.date, now, minutes, { staffId });
+    const free = await listOfferedSlots(prisma, tenantId, serviceId, day.date, now, minutes, { staffId, ...options });
     if (free.length > 0) {
       day.state = "free";
       continue;
@@ -75,6 +87,7 @@ async function markOpenDays(
     const beforeBookings = await listOfferedSlots(prisma, tenantId, serviceId, day.date, now, minutes, {
       staffId,
       ignoreBookings: true,
+      ...options,
     });
     if (beforeBookings.length > 0) day.state = "booked";
   }

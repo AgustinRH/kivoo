@@ -37,6 +37,7 @@ export type BookingRules = {
   minNoticeMinutes: number;
   bookingWindowDays: number;
   slotIntervalMinutes: number;
+  breakMinutes: number;
 };
 
 export type AdminTenant = PublicTenant & BookingRules & {

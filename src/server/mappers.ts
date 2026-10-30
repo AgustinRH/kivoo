@@ -47,6 +47,7 @@ export function toAdminTenant(
     minNoticeMinutes: tenant.minNoticeMinutes,
     bookingWindowDays: tenant.bookingWindowDays,
     slotIntervalMinutes: tenant.slotIntervalMinutes,
+    breakMinutes: tenant.breakMinutes,
     maxServices: tenant.maxServices,
     maxBookingsPerMonth: tenant.maxBookingsPerMonth,
     serviceCount: counts.serviceCount,

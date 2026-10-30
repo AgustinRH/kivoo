@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { AvailableSlotsDialog } from "@/components/available-slots-dialog";
+import { DateCalendar, type CalendarDayState } from "@/components/date-calendar";
 import { BookingStatusBadge, DepositStatusBadge } from "@/components/status-badge";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -40,6 +42,12 @@ export function AgendaPanel() {
   const [serviceId, setServiceId] = useState("");
   const [walkMinutes, setWalkMinutes] = useState(0);
   const [time, setTime] = useState(deskTime);
+  const [walkDate, setWalkDate] = useState(today);
+  const [walkMonth, setWalkMonth] = useState(() => today.slice(0, 7));
+  const [walkDayState, setWalkDayState] = useState<Record<string, CalendarDayState>>({});
+  const [walkSlots, setWalkSlots] = useState<string[]>([]);
+  const [walkSlotsKey, setWalkSlotsKey] = useState<string | null>(null);
+  const [walkClosure, setWalkClosure] = useState<"CLOSED" | "VACATION" | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,6 +55,8 @@ export function AgendaPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [walkOpen, setWalkOpen] = useState(false);
+  const [availOpen, setAvailOpen] = useState(false);
+  const [availDate, setAvailDate] = useState(today);
   const [walkError, setWalkError] = useState<string | null>(null);
   const [summary, setSummary] = useState<TenantSummary | null>(null);
   const [summaryVersion, setSummaryVersion] = useState(0);
@@ -135,6 +145,72 @@ export function AgendaPanel() {
     };
   }, [slug, status, date]);
 
+  const onWalkMonth = useCallback((month: string) => {
+    setWalkMonth((current) => (current === month ? current : month));
+  }, []);
+
+  useEffect(() => {
+    if (!walkOpen || !slug || !walkMonth || !serviceId || walkMinutes < 5) return;
+    const seatedNow = team.filter((person) => person.isActive).slice(0, Math.max(teamSize, 1));
+    const people = seatedNow.filter((person) => person.serviceIds.includes(serviceId));
+    const staffId = people.length === 1 ? people[0].id : walkStaffId;
+    if (people.length > 1 && !staffId) {
+      setWalkDayState({});
+      return;
+    }
+    let active = true;
+    const params = new URLSearchParams({ month: walkMonth, serviceId, duration: String(walkMinutes) });
+    if (staffId) params.set("staffId", staffId);
+    void apiFetch<{ days: { date: string; state: CalendarDayState }[] }>(`/api/tenants/${slug}/bookings/walk-in?${params}`)
+      .then((payload) => {
+        if (!active) return;
+        const next: Record<string, CalendarDayState> = {};
+        for (const day of payload.days) next[day.date] = day.state;
+        setWalkDayState((current) => ({ ...current, ...next }));
+      })
+      .catch(() => {
+        if (active) setWalkDayState({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [walkOpen, slug, walkMonth, serviceId, walkMinutes, walkStaffId, team, teamSize]);
+
+  useEffect(() => {
+    if (!walkOpen || !slug || !serviceId || !walkDate || walkMinutes < 5) return;
+    const seatedNow = team.filter((person) => person.isActive).slice(0, Math.max(teamSize, 1));
+    const people = seatedNow.filter((person) => person.serviceIds.includes(serviceId));
+    const staffId = people.length === 1 ? people[0].id : walkStaffId;
+    const key = `${serviceId}:${walkDate}:${walkMinutes}:${staffId}`;
+    if (people.length > 1 && !staffId) {
+      setWalkSlots([]);
+      setWalkClosure(null);
+      setWalkSlotsKey(key);
+      return;
+    }
+    let active = true;
+    setWalkSlotsKey(null);
+    const params = new URLSearchParams({ date: walkDate, serviceId, duration: String(walkMinutes) });
+    if (staffId) params.set("staffId", staffId);
+    void apiFetch<{ slots: string[]; closure: "CLOSED" | "VACATION" | null }>(`/api/tenants/${slug}/bookings/walk-in?${params}`)
+      .then((payload) => {
+        if (!active) return;
+        setWalkSlots(payload.slots);
+        setWalkClosure(payload.closure);
+        setTime((current) => (payload.slots.includes(current) ? current : ""));
+        setWalkSlotsKey(key);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setWalkSlots([]);
+        setWalkError(caught instanceof ApiClientError ? caught.message : "No se pudieron cargar los horarios");
+        setWalkSlotsKey(key);
+      });
+    return () => {
+      active = false;
+    };
+  }, [walkOpen, slug, serviceId, walkDate, walkMinutes, walkStaffId, team, teamSize]);
+
   async function setBookingStatus(bookingId: string, nextStatus: "CANCELLED" | "COMPLETED" | "NO_SHOW") {
     setBusyId(bookingId);
     setError(null);
@@ -181,7 +257,11 @@ export function AgendaPanel() {
 
   async function addWalkIn(event: React.FormEvent) {
     event.preventDefault();
-    const day = date || today;
+    if (!walkSlots.includes(time)) {
+      setWalkError("Elige una hora libre");
+      return;
+    }
+    const day = walkDate || date || today;
     setAdding(true);
     setWalkError(null);
     setNotice(null);
@@ -199,10 +279,11 @@ export function AgendaPanel() {
           notes,
         }),
       });
-      if (date === day && (!status || status === created.status)) {
+      if (date !== day) {
+        setDate(day);
+      } else if (!status || status === created.status) {
         setBookings((current) => [...current, created].sort((left, right) => left.startsAt.localeCompare(right.startsAt)));
       }
-      if (!date) setDate(day);
       setName("");
       setPhone("");
       setNotes("");
@@ -220,6 +301,8 @@ export function AgendaPanel() {
   const walkChoices = selectedService ? durationChoices(selectedService) : [];
   const seated = team.filter((person) => person.isActive).slice(0, Math.max(teamSize, 1));
   const walkPeople = seated.filter((person) => person.serviceIds.includes(serviceId));
+  const walkStaff = walkPeople.length === 1 ? walkPeople[0].id : walkStaffId;
+  const walkSlotsReady = walkSlotsKey === `${serviceId}:${walkDate}:${walkMinutes}:${walkStaff}`;
   const loading = loadedKey !== `${status}:${date}`;
   const visible = bookings
     .filter((booking) => (date ? madridDate(new Date(booking.startsAt)) === date : true))
@@ -341,30 +424,51 @@ export function AgendaPanel() {
             Hoy
           </Button>
         ) : null}
-        <Button type="button" className="w-full sm:ml-auto sm:w-auto" onClick={() => setWalkOpen(true)}>
-          Añadir Cita
-        </Button>
+        <div className="grid gap-2 sm:ml-auto sm:flex">
+          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => { setAvailDate(date || today); setAvailOpen(true); }}>
+            Citas disponibles
+          </Button>
+          <Button type="button" className="w-full sm:w-auto" onClick={() => { setWalkDate(date || today); setWalkOpen(true); }}>
+            Añadir Cita
+          </Button>
+        </div>
       </div>
+      <AvailableSlotsDialog
+        slug={slug}
+        open={availOpen}
+        onOpenChange={setAvailOpen}
+        day={availDate}
+        onDayChange={setAvailDate}
+        services={services}
+        team={team}
+        teamSize={teamSize}
+        onCreated={(created) => {
+          const day = madridDate(new Date(created.startsAt));
+          if (date !== day) {
+            setDate(day);
+          } else if (!status || status === created.status) {
+            setBookings((current) => [...current, created].sort((left, right) => left.startsAt.localeCompare(right.startsAt)));
+          }
+          setNotice(`${created.customerName} está en la lista.`);
+          setSummaryVersion((current) => current + 1);
+        }}
+      />
       <Dialog.Root open={walkOpen} onOpenChange={setWalkOpen}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
           <Dialog.Popup className="fixed bottom-0 left-0 z-50 max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-card-foreground shadow-lg ring-1 ring-foreground/10 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(32rem,calc(100%-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl">
             <Dialog.Title className="text-base font-medium">Añadir Cita</Dialog.Title>
             <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-              Para quien llega sin reserva. Queda confirmada, sin anticipo, y se apunta en la lista de {dayLabel}.
+              Para quien llega sin reserva. Queda confirmada, sin anticipo. Solo días y horas dentro del horario, sin pisar otra cita.
             </Dialog.Description>
             <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => void addWalkIn(event)}>
               <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                 Nombre
                 <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required minLength={2} />
               </label>
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                 Teléfono
                 <Input value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Hora
-                <Input type="time" value={time} onChange={(event) => setTime(event.target.value)} required />
               </label>
               <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                 Servicio
@@ -425,13 +529,44 @@ export function AgendaPanel() {
                   </select>
                 </label>
               ) : null}
+              {walkPeople.length > 1 && !walkStaffId ? (
+                <p className="text-sm text-muted-foreground sm:col-span-2">Elige quién atiende para ver los días y las horas libres.</p>
+              ) : (
+                <>
+                  <div className="sm:col-span-2">
+                    <p className="mb-1 text-sm">Fecha</p>
+                    <DateCalendar value={walkDate} onChange={setWalkDate} dayState={walkDayState} onMonthChange={onWalkMonth} />
+                    <p className="mt-2 text-xs text-muted-foreground">En verde hay huecos libres. En rojo el día está completo. En gris, el local está cerrado.</p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:col-span-2">
+                    <p className="text-sm">Hora</p>
+                    {walkSlotsReady ? null : <p className="text-sm text-muted-foreground">Cargando horas…</p>}
+                    {walkSlotsReady && walkSlots.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        {walkClosure === "VACATION"
+                          ? "Este día está de vacaciones."
+                          : walkClosure === "CLOSED"
+                            ? "Este día está cerrado."
+                            : "No hay huecos libres ese día."}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      {walkSlots.map((slot) => (
+                        <Button key={slot} type="button" size="sm" variant={slot === time ? "default" : "outline"} className="min-h-11 min-w-16" onClick={() => setTime(slot)}>
+                          {slot}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
               <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                 Nota
                 <Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Opcional" />
               </label>
               {walkError ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{walkError}</p> : null}
               <div className="flex flex-wrap gap-2 sm:col-span-2">
-                <Button type="submit" disabled={adding || services.length === 0}>
+                <Button type="submit" disabled={adding || services.length === 0 || !time}>
                   {adding ? "Añadiendo…" : "Añadir a la lista"}
                 </Button>
                 <Dialog.Close className={buttonVariants({ variant: "outline" })}>Cerrar</Dialog.Close>

@@ -5,7 +5,7 @@ import { toBookingDto, toBookingReceipt } from "@/server/mappers";
 import { db, prisma } from "@/server/prisma";
 import { getStripe } from "@/server/stripe";
 import { assertListed, assertSubscriptionActive, monthStart, requireTenant, requireTenantAdmin } from "@/server/tenants";
-import { getAvailableSlots, slotOnDate } from "@/lib/availability";
+import { getAvailableSlots, listOfferedSlots, slotOnDate } from "@/lib/availability";
 import { claimOfferedSlot, lockTenant } from "@/server/slot-guard";
 import { bookingClient } from "@/server/account";
 import { requireBookingDuration } from "@/server/service-duration";
@@ -232,6 +232,23 @@ export async function createWalkIn(slug: string, request: Request, input: WalkIn
         if (start < minutesFromTime(absence.endTime) && end > minutesFromTime(absence.startTime)) {
           throw new ApiError(409, "Esa persona no atiende a esa hora", "STAFF_ABSENT");
         }
+      }
+      const offered = await listOfferedSlots(tx, tenant.id, service.id, input.date, Date.now(), minutes, {
+        staffId,
+        skipNotice: true,
+        skipWindow: true,
+      });
+      if (!offered.includes(input.time)) {
+        const open = await listOfferedSlots(tx, tenant.id, service.id, input.date, Date.now(), minutes, {
+          staffId,
+          skipNotice: true,
+          skipWindow: true,
+          ignoreBookings: true,
+        });
+        if (open.includes(input.time)) {
+          throw new ApiError(409, "A esa hora ya hay alguien en la lista", "SLOT_TAKEN");
+        }
+        throw new ApiError(400, "Esa hora queda fuera del horario", "INVALID_TIME");
       }
       const overlap = await tx.booking.findFirst({
         where: {

@@ -17,11 +17,9 @@ export function intersectHourRanges(
 
 export type BusyWindow = { start: number; end: number };
 
-/** Siguiente hora que se puede ofrecer después de una cita o un bloqueo. */
-export function resumeAfter(busy: BusyWindow, interval: number): number {
-  const duration = busy.end - busy.start;
-  if (duration <= interval) return busy.start + interval;
-  return busy.end + interval;
+/** La siguiente hora empieza en el minuto en que acaba la cita o el bloqueo. */
+export function resumeAfter(busy: BusyWindow, _interval: number): number {
+  return busy.end;
 }
 
 export function slotStartsInRange(

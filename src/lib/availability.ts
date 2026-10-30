@@ -37,9 +37,9 @@ export async function closureOnDate(tenantId: string, date: string): Promise<"CL
 async function bookingRules(client: SlotDb, tenantId: string) {
   const tenant = await client.tenant.findUnique({
     where: { id: tenantId },
-    select: { minNoticeMinutes: true, bookingWindowDays: true, slotIntervalMinutes: true, teamSize: true },
+    select: { minNoticeMinutes: true, bookingWindowDays: true, slotIntervalMinutes: true, breakMinutes: true, teamSize: true },
   });
-  return tenant ?? { minNoticeMinutes: 0, bookingWindowDays: 90, slotIntervalMinutes: 30, teamSize: 1 };
+  return tenant ?? { minNoticeMinutes: 0, bookingWindowDays: 90, slotIntervalMinutes: 30, breakMinutes: 0, teamSize: 1 };
 }
 
 export async function slotsForDay(
@@ -48,14 +48,16 @@ export async function slotsForDay(
   date: string,
   durationMinutes?: number,
   staffId?: string | null,
+  options: Pick<SlotOptions, "skipNotice" | "skipWindow"> = {},
 ): Promise<SlotDay> {
   const closure = await closureOnDate(tenantId, date);
   if (closure) return { slots: [], closure, unavailable: closure, bookingWindowDays: null };
   const rules = await bookingRules(prisma, tenantId);
-  if (isDateInput(date) && date > addCalendarDays(todayInBusinessZone(), rules.bookingWindowDays)) {
-    return { slots: [], closure: null, unavailable: "WINDOW", bookingWindowDays: rules.bookingWindowDays };
+  const horizon = options.skipWindow ? 365 : rules.bookingWindowDays;
+  if (isDateInput(date) && date > addCalendarDays(todayInBusinessZone(), horizon)) {
+    return { slots: [], closure: null, unavailable: "WINDOW", bookingWindowDays: horizon };
   }
-  const slots = await getAvailableSlots(tenantId, serviceId, date, durationMinutes, staffId);
+  const slots = await getAvailableSlots(tenantId, serviceId, date, durationMinutes, staffId, options);
   return { slots, closure: null, unavailable: null, bookingWindowDays: null };
 }
 
@@ -65,14 +67,15 @@ export async function getAvailableSlots(
   date: string,
   durationMinutes?: number,
   staffId?: string | null,
+  options: Pick<SlotOptions, "skipNotice" | "skipWindow"> = {},
 ): Promise<string[]> {
   if (!isDateInput(date)) {
     throw new ApiError(400, "La fecha tiene que ser YYYY-MM-DD", "INVALID_DATE");
   }
-  return db(() => listOfferedSlots(prisma, tenantId, serviceId, date, Date.now(), durationMinutes, { staffId }));
+  return db(() => listOfferedSlots(prisma, tenantId, serviceId, date, Date.now(), durationMinutes, { ...options, staffId }));
 }
 
-type SlotOptions = { staffId?: string | null; ignoreBookings?: boolean };
+type SlotOptions = { staffId?: string | null; ignoreBookings?: boolean; skipNotice?: boolean; skipWindow?: boolean };
 
 export async function listOfferedSlots(
   client: SlotDb,
@@ -88,7 +91,7 @@ export async function listOfferedSlots(
     return [];
   }
   const rules = await bookingRules(client, tenantId);
-  if (date > addCalendarDays(todayInBusinessZone(new Date(now)), rules.bookingWindowDays)) return [];
+  if (!options.skipWindow && date > addCalendarDays(todayInBusinessZone(new Date(now)), rules.bookingWindowDays)) return [];
 
   const service = await client.service.findFirst({
     where: { id: serviceId, tenantId, isActive: true },
@@ -103,7 +106,7 @@ export async function listOfferedSlots(
 
   const minutes = acceptedDuration(service, durationMinutes, false);
   if (minutes == null) throw new ApiError(400, "Elige una duración de la lista", "INVALID_DURATION");
-  const limit = now + rules.minNoticeMinutes * 60_000;
+  const limit = now + (options.skipNotice ? 0 : rules.minNoticeMinutes) * 60_000;
   const blocks = await client.timeBlock.findMany({ where: { tenantId, date } });
   const shopBlocks: BusyWindow[] = blocks.map((block) => ({
     start: minutesFromTime(block.startTime),
@@ -152,7 +155,7 @@ export async function listOfferedSlots(
     for (const booking of bookings) {
       if (booking.staffId && booking.staffId !== person.id) continue;
       const window = windowOnDate(date, booking.startsAt, booking.endsAt);
-      if (window) busy.push(window);
+      if (window) busy.push({ start: window.start, end: Math.min(window.end + rules.breakMinutes, 24 * 60) });
     }
     for (const slot of offeredSlotLabels(ranges, minutes, rules.slotIntervalMinutes, busy)) {
       if (zonedDateTime(date, slot).getTime() > limit) labels.add(slot);

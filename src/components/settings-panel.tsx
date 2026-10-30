@@ -28,6 +28,7 @@ export function SettingsPanel() {
   const [minNoticeMinutes, setMinNoticeMinutes] = useState(0);
   const [bookingWindowDays, setBookingWindowDays] = useState(90);
   const [slotIntervalMinutes, setSlotIntervalMinutes] = useState(30);
+  const [breakMinutes, setBreakMinutes] = useState(0);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export function SettingsPanel() {
     setMinNoticeMinutes(next.minNoticeMinutes);
     setBookingWindowDays(next.bookingWindowDays);
     setSlotIntervalMinutes(next.slotIntervalMinutes);
+    setBreakMinutes(next.breakMinutes);
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -91,6 +93,7 @@ export function SettingsPanel() {
           minNoticeMinutes,
           bookingWindowDays,
           slotIntervalMinutes,
+          breakMinutes,
           currentPassword,
           newPassword,
         }),
@@ -183,7 +186,7 @@ export function SettingsPanel() {
                 <Field
                   label="Tramo entre citas (minutos)"
                   htmlFor="interval"
-                  hint="Las horas de la página pública se separan por estos minutos. Si una cita dura más, la siguiente se ofrece cuando termina, más este descanso."
+                  hint="Las horas libres se separan por estos minutos."
                 >
                   <Input
                     id="interval"
@@ -192,6 +195,20 @@ export function SettingsPanel() {
                     max={240}
                     value={slotIntervalMinutes}
                     onChange={(event) => setSlotIntervalMinutes(Number(event.target.value))}
+                  />
+                </Field>
+                <Field
+                  label="Tiempo de descanso (minutos)"
+                  htmlFor="break"
+                  hint="Minutos libres al terminar una cita, antes de la siguiente. 0 hace que la siguiente empiece en cuanto acaba."
+                >
+                  <Input
+                    id="break"
+                    type="number"
+                    min={0}
+                    max={240}
+                    value={breakMinutes}
+                    onChange={(event) => setBreakMinutes(Number(event.target.value))}
                   />
                 </Field>
               </div>

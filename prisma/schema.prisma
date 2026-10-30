@@ -112,8 +112,10 @@ model Tenant {
   minNoticeMinutes     Int                @default(0)
   /// Días por delante que admite la página pública, contando hoy.
   bookingWindowDays    Int                @default(90)
-  /// Minutos entre el inicio de las horas que se ofrecen. Si la cita dura más, la siguiente sale al terminar más este tramo.
+  /// Minutos entre el inicio de las horas que se ofrecen.
   slotIntervalMinutes  Int                @default(30)
+  /// Minutos libres al terminar una cita, antes de la siguiente. 0 empieza la siguiente en cuanto acaba.
+  breakMinutes         Int                @default(0)
   /// 1, 2 o 3 personas que atienden. Sin nadie dado de alta no hay citas: el local no atiende por sí mismo.
   teamSize             Int                @default(1)
 
