@@ -497,6 +497,16 @@ export const deleteTimeBlocksSchema = z.object({
   ids: z.array(z.string().trim().min(1).max(40)).min(1).max(40),
 });
 
+export const pageCustomizationSchema = z.object({
+  businessName: z.string().trim().min(2, "Escribe el nombre del comercio").max(80),
+  contactName: z.string().trim().min(2, "Escribe tu nombre").max(80),
+  email: z.string().trim().toLowerCase().email("El email no es válido").max(160),
+  phone: optionalText(30),
+  pageAddress: optionalText(160),
+  message: z.string().trim().min(10, "Cuéntanos qué quieres cambiar").max(2000),
+  website: z.string().max(200).optional(),
+});
+
 export const holidayYearSchema = z.object({
   year: z.number().int().min(2024).max(2100),
 });

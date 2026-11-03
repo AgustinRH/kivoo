@@ -336,6 +336,21 @@ model WeeklyPause {
   @@map("weekly_pauses")
 }
 
+/// Petición pública para personalizar la página de un comercio. La revisa quien opera Kivoo.
+model PageCustomization {
+  id           String   @id @default(cuid())
+  businessName String   @db.VarChar(80)
+  contactName  String   @db.VarChar(80)
+  email        String   @db.VarChar(160)
+  phone        String?  @db.VarChar(30)
+  pageAddress  String?  @db.VarChar(160)
+  message      String   @db.VarChar(2000)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("page_customizations")
+}
+
 /// Cuenta de acceso. TENANT_OWNER pertenece a un solo negocio. CLIENT no tiene negocio. SUPER_ADMIN tampoco.
 model User {
   id           String   @id @default(cuid())

@@ -39,6 +39,9 @@ async function SuperAdminList() {
           <Link href="/super-admin/clientes" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
             Clientes
           </Link>
+          <Link href="/super-admin/solicitudes" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
+            Solicitudes
+          </Link>
           <Link href="/" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-4 hover:underline">
             Ver la página
           </Link>

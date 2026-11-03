@@ -18,7 +18,7 @@ export const PLANS: readonly Plan[] = [
     priceCents: 900,
     maxServices: 5,
     maxBookingsPerMonth: 80,
-    audience: "Una carta corta: unos pocos servicios y pocas citas al mes.",
+    audience: "Ideal para profesionales independientes.",
   },
   {
     key: "pro",
@@ -26,7 +26,7 @@ export const PLANS: readonly Plan[] = [
     priceCents: 1900,
     maxServices: 15,
     maxBookingsPerMonth: 300,
-    audience: "Una carta amplia, con más servicios y más citas al mes.",
+    audience: "El plan para estudios en crecimiento.",
   },
   {
     key: "estudio",
@@ -34,7 +34,7 @@ export const PLANS: readonly Plan[] = [
     priceCents: 3900,
     maxServices: 50,
     maxBookingsPerMonth: 1000,
-    audience: "Varios puestos o una carta larga, con muchas citas al mes.",
+    audience: "Para locales con mucha rotación.",
   },
 ];
 

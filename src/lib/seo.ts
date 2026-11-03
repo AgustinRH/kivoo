@@ -21,7 +21,7 @@ const PLACE_TYPE: Record<NicheName, string> = {
 export const PRIVATE_ROBOTS: Metadata["robots"] = { index: false, follow: false };
 
 export const SITE_DESCRIPTION =
-  "Agenda online para estética, barberías, tatuaje, fotografía, entreno y detailing. Seña en las citas largas y reserva gratis en las rápidas.";
+  "La agenda online que blinda tu tiempo y asegura tus ingresos. Seña en servicios largos, reserva gratis en las citas rápidas y horarios por persona.";
 
 export const SITE_TITLE = "Kivoo · Agenda online con seña para citas";
 

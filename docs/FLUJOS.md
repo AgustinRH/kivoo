@@ -76,6 +76,8 @@ El dueño es la persona del negocio. Tiene una cuenta con email y contraseña, l
 
 ### Cómo se da de alta
 
+En la portada, **Enviar solicitud** abre un formulario para personalizar la página de un comercio: nombre del local, contacto, email, teléfono si lo indica, la dirección si ya existe y qué quiere distinto. Quien opera Kivoo las ve en **Solicitudes**, en `/super-admin/solicitudes`. No se envía un correo automático.
+
 Desde la portada, **Crear mi espacio** lleva a `/register`. Ahí indica:
 
 - su nombre, email y contraseña;

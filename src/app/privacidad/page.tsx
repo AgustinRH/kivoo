@@ -27,6 +27,9 @@ export default function PrivacidadPage() {
           Esos datos se usan para crear el panel, mantener la sesión y cobrar el plan Pro. La base es la ejecución del servicio solicitado. Stripe recibe el email y los datos del pago de la suscripción porque el cobro se hace en su página. Kivoo no guarda el número de la tarjeta.
         </p>
         <p>
+          Quien pide personalizar la página de su comercio envía el nombre del local, su nombre, un email, un teléfono si lo escribe, la dirección de la página si ya existe y el texto de lo que quiere cambiar. Kivoo guarda esa solicitud para revisarla y responder. La base es la petición de esa persona. No se usa para publicidad.
+        </p>
+        <p>
           La cuenta y sus reservas siguen en la base de datos mientras el negocio exista. Cerrar la prueba o dejar la suscripción inactiva bloquea las citas nuevas y no borra el historial. Todavía no hay un botón para eliminar la cuenta: una solicitud de supresión se atenderá a mano cuando exista un email de contacto en el aviso legal.
         </p>
       </LegalSection>
