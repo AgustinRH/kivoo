@@ -9,6 +9,7 @@ import { getAvailableSlots, listOfferedSlots, slotOnDate } from "@/lib/availabil
 import { claimOfferedSlot, lockTenant } from "@/server/slot-guard";
 import { bookingClient } from "@/server/account";
 import { requireBookingDuration } from "@/server/service-duration";
+import { seatedLimit } from "@/lib/plans";
 import { addCalendarDays, madridDate, madridTime, minutesFromTime, todayInBusinessZone, weekdayIndex } from "@/lib/time";
 import { parseCustomFields, type CreateBookingInput, type WalkInBookingInput } from "@/lib/validators";
 
@@ -21,7 +22,7 @@ export async function listBookings(slug: string, request: Request) {
   const searching = q.length >= 2;
   const digits = q.replace(/\D/g, "");
   const allowed = ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"];
-  await db(() => attachSoleStaff(tenant.id, tenant.teamSize));
+  await db(() => attachSoleStaff(tenant.id, tenant.teamSize, tenant.planKey));
   const bookings = await db(() =>
     prisma.booking.findMany({
       where: {
@@ -217,11 +218,11 @@ export async function createWalkIn(slug: string, request: Request, input: WalkIn
 
       const minutes = requireBookingDuration(service, input.durationMinutes, true);
       const { startsAt, endsAt } = slotOnDate(input.date, input.time, minutes);
-      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true } });
+      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true, planKey: true } });
       const seated = await tx.staff.findMany({
         where: { tenantId: tenant.id, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+        take: seatedLimit(shop?.teamSize ?? 1, shop?.planKey),
         select: { id: true, services: { where: { serviceId: service.id }, select: { serviceId: true } } },
       });
       const people = seated.filter((person) => person.services.length > 0);
@@ -301,7 +302,7 @@ export async function createWalkIn(slug: string, request: Request, input: WalkIn
 }
 
 /** Con una sola persona que hace el servicio, la cita es suya. No hace falta elegirla. */
-async function attachSoleStaff(tenantId: string, teamSize: number) {
+async function attachSoleStaff(tenantId: string, teamSize: number, planKey: string) {
   const open = await prisma.booking.findMany({
     where: { tenantId, staffId: null, status: { in: ["PENDING", "CONFIRMED"] } },
     select: { id: true, serviceId: true },
@@ -310,7 +311,7 @@ async function attachSoleStaff(tenantId: string, teamSize: number) {
   const seated = await prisma.staff.findMany({
     where: { tenantId, isActive: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    take: Math.min(Math.max(teamSize, 1), 3),
+    take: seatedLimit(teamSize, planKey),
     select: { id: true, services: { select: { serviceId: true } } },
   });
   for (const booking of open) {
@@ -335,11 +336,11 @@ export async function assignBookingStaff(slug: string, bookingId: string, reques
       }
       if (current.staffId === staffId) return current;
 
-      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true } });
+      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true, planKey: true } });
       const seated = await tx.staff.findMany({
         where: { tenantId: tenant.id, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+        take: seatedLimit(shop?.teamSize ?? 1, shop?.planKey),
         select: { id: true },
       });
       if (!seated.some((person) => person.id === staffId)) {
@@ -415,11 +416,11 @@ export async function rescheduleBooking(
       const minutes = Math.round((current.endsAt.getTime() - current.startsAt.getTime()) / 60_000);
       if (minutes < 5 || minutes > 480) throw new ApiError(400, "La duración de la cita no se puede mover", "INVALID_DURATION");
 
-      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true } });
+      const shop = await tx.tenant.findUnique({ where: { id: tenant.id }, select: { teamSize: true, planKey: true } });
       const seated = await tx.staff.findMany({
         where: { tenantId: tenant.id, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+        take: seatedLimit(shop?.teamSize ?? 1, shop?.planKey),
         select: { id: true, services: { where: { serviceId: current.serviceId }, select: { serviceId: true } } },
       });
       const people = seated.filter((person) => person.services.length > 0);

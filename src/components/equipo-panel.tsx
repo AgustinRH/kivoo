@@ -39,6 +39,7 @@ export function EquipoPanel() {
   const [services, setServices] = useState<ServiceDto[]>([]);
   const [team, setTeam] = useState<Person[]>([]);
   const [teamSize, setTeamSize] = useState(1);
+  const [maxStaff, setMaxStaff] = useState(1);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -58,9 +59,10 @@ export function EquipoPanel() {
   const [absenceNote, setAbsenceNote] = useState("");
 
   async function reload() {
-    const payload = await apiFetch<{ teamSize: number; staff: Person[] }>(`/api/tenants/${slug}/staff`);
+    const payload = await apiFetch<{ teamSize: number; maxStaff: number; staff: Person[] }>(`/api/tenants/${slug}/staff`);
     setTeam(payload.staff);
     setTeamSize(payload.teamSize);
+    setMaxStaff(payload.maxStaff ?? 1);
   }
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function EquipoPanel() {
     let active = true;
     void Promise.all([
       apiFetch<{ services: ServiceDto[] }>(`/api/tenants/${slug}/services`),
-      apiFetch<{ teamSize: number; staff: Person[] }>(`/api/tenants/${slug}/staff`),
+      apiFetch<{ teamSize: number; maxStaff: number; staff: Person[] }>(`/api/tenants/${slug}/staff`),
       apiFetch<{ days: Hour[] }>(`/api/tenants/${slug}/availability`),
       apiFetch<{ blocks: ShopBlock[] }>(`/api/tenants/${slug}/blocks`),
     ])
@@ -77,6 +79,7 @@ export function EquipoPanel() {
         setServices(nextServices.services);
         setTeam(nextStaff.staff);
         setTeamSize(nextStaff.teamSize);
+        setMaxStaff(nextStaff.maxStaff ?? 1);
         setShopHours(nextHours.days);
         setShopBlocks(nextBlocks.blocks);
       })
@@ -211,17 +214,19 @@ export function EquipoPanel() {
   }
 
   const activeCount = team.filter((person) => person.isActive).length;
-  const roomForAnother = activeCount < teamSize;
+  const allowed = Math.min(teamSize, maxStaff);
+  const roomForAnother = activeCount < allowed;
 
-  async function chooseSize(size: 1 | 2 | 3) {
+  async function chooseSize(size: number) {
     setError(null);
     setNotice(null);
     try {
-      const next = await apiFetch<{ teamSize: number }>(`/api/tenants/${slug}/staff`, {
+      const next = await apiFetch<{ teamSize: number; maxStaff: number }>(`/api/tenants/${slug}/staff`, {
         method: "PATCH",
         body: JSON.stringify({ teamSize: size }),
       });
       setTeamSize(next.teamSize);
+      setMaxStaff(next.maxStaff ?? maxStaff);
       if (!roomForAnother && size < teamSize) resetForm();
       setNotice(size === 1 ? "Atiende una persona. El cliente verá su nombre." : `Atienden ${size} personas.`);
     } catch (caught) {
@@ -235,7 +240,7 @@ export function EquipoPanel() {
         <p className="text-sm text-muted-foreground">Equipo</p>
         <h1 className="text-2xl font-medium tracking-tight">Quién atiende</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          El local no atiende por sí mismo. Elige si atienden 1, 2 o 3 personas. Cada cita queda a nombre de una de ellas, y sin nadie dado de alta no se pueden reservar horas. El horario del local sigue siendo el límite.
+          El local no atiende por sí mismo. Tu plan incluye {maxStaff === 1 ? "1 persona" : `hasta ${maxStaff} personas`}. Cada cita queda a nombre de una de ellas, y sin nadie dado de alta no se pueden reservar horas. El horario del local sigue siendo el límite.
         </p>
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -244,14 +249,14 @@ export function EquipoPanel() {
         <CardHeader>
           <CardTitle>Cuántas personas atienden</CardTitle>
           <CardDescription>
-            {teamSize === 1
+            {allowed === 1
               ? "Una persona. Las citas son suyas y el cliente ve su nombre."
-              : `${teamSize} personas. A las 10:00 pueden coincidir si las atienden personas distintas.`}
+              : `${allowed} personas. A las 10:00 pueden coincidir si las atienden personas distintas.`}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          {([1, 2, 3] as const).map((size) => (
-            <Button key={size} type="button" variant={teamSize === size ? "default" : "outline"} onClick={() => void chooseSize(size)}>
+          {Array.from({ length: maxStaff }, (_, index) => index + 1).map((size) => (
+            <Button key={size} type="button" variant={size === allowed ? "default" : "outline"} onClick={() => void chooseSize(size)}>
               {size === 1 ? "1 persona" : `${size} personas`}
             </Button>
           ))}
@@ -265,7 +270,7 @@ export function EquipoPanel() {
         <CardHeader>
           <CardTitle>{editing ? "Editar persona" : "Nueva persona"}</CardTitle>
           <CardDescription>
-            {editing ? "Cambios de esta persona." : `Puedes dar de alta hasta ${teamSize}. Cada una hace sus servicios y tiene su horario.`}
+            {editing ? "Cambios de esta persona." : `Puedes dar de alta hasta ${allowed}. Cada una hace sus servicios y tiene su horario.`}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -357,11 +362,13 @@ export function EquipoPanel() {
         </CardContent>
       </Card>
       ) : null}
-      {activeCount >= teamSize && !editing ? (
+      {activeCount >= allowed && !editing ? (
         <p className="text-sm text-muted-foreground">
-          {teamSize === 1
-            ? "Para cambiar el nombre, el horario o los servicios, edita a esta persona."
-            : "El equipo está completo. Oculta a alguien si quieres dar de alta a otra persona."}
+          {allowed < maxStaff
+            ? "Para dar de alta a otra persona, sube el número de arriba."
+            : allowed === 1
+              ? "Para cambiar el nombre, el horario o los servicios, edita a esta persona."
+              : "El equipo está completo. Oculta a alguien si quieres dar de alta a otra persona."}
         </p>
       ) : null}
       {team.map((person) => (

@@ -37,37 +37,37 @@ const nav = [
 const niches = [
   {
     title: "Estética, uñas y pestañas",
-    text: "Manicura, pestañas y tratamientos. Protege tu tiempo solicitando una seña al reservar.",
+    text: "Manicura, pestañas y tratamientos. Pide una seña al reservar.",
     icon: Sparkles,
     oficio: "AESTHETICS",
   },
   {
     title: "Barberías y peluquerías",
-    text: "Gestiona cortes, tintes y servicios largos sin solapamientos en tu agenda.",
+    text: "Lleva cortes, tintes y servicios largos sin que una cita caiga encima de la siguiente.",
     icon: Scissors,
     oficio: "BARBER",
   },
   {
     title: "Estudios de tatuaje y piercing",
-    text: "Asegura tus horas de diseño y elimina las ausencias de última hora.",
+    text: "Las sesiones largas piden seña, para que nadie te deje la hora vacía.",
     icon: Palette,
     oficio: "TATTOO",
   },
   {
     title: "Fotógrafos de estudio y eventos",
-    text: "Garantiza el pago previo del alquiler de estudio o la reserva de sesiones de fotos.",
+    text: "Pide una seña para el estudio o para la sesión de fotos antes de reservar.",
     icon: Camera,
     oficio: "PHOTO",
   },
   {
     title: "Entrenadores personales y fisioterapia",
-    text: "Organiza tus sesiones 1 a 1 y consultas de salud con confirmación automática.",
+    text: "Organiza las sesiones de uno en uno. La cita queda confirmada al reservar.",
     icon: Dumbbell,
     oficio: "TRAINING",
   },
   {
     title: "Detailing y mantenimiento de vehículos",
-    text: "Evita huecos muertos en el taller asegurando los trabajos de larga duración.",
+    text: "Los trabajos largos no te dejan horas vacías: pides una seña para confirmarlos.",
     icon: Car,
     oficio: "DETAILING",
   },
@@ -85,17 +85,17 @@ const sectorBadges = [
 const pains = [
   {
     title: "Señas con Stripe",
-    text: "Exige un depósito para servicios largos, como un microblading, un tatuaje o un detailing completo. Si no hay pago, no hay reserva.",
+    text: "En los servicios largos, como un microblading, un tatuaje o un detailing completo, pides una seña. Si no pagan, no hay cita.",
     icon: ShieldCheck,
   },
   {
     title: "Reservas express gratuitas",
-    text: "Permite citas rápidas o revisiones al instante, sin obligar al cliente a pagar por adelantado.",
+    text: "Un corte corto o una revisión se confirman al momento, sin pedir dinero por adelantado.",
     icon: CalendarClock,
   },
   {
     title: "Margen entre citas",
-    text: "Deja los minutos que necesitas al terminar una visita, para limpiar el puesto o preparar el material. La siguiente hora no sale hasta que pasa ese descanso.",
+    text: "Elige cuántos minutos quieres libres al acabar una cita, para dejar el puesto listo. Durante ese rato nadie puede reservar.",
     icon: Clock3,
   },
 ];
@@ -103,44 +103,44 @@ const pains = [
 const teamPoints = [
   {
     title: "Horarios independientes",
-    text: "Cada persona tiene su calendario, sus servicios y su disponibilidad. Una cita no pisa el hueco de otra.",
+    text: "Cada persona tiene su horario y sus servicios. Una cita no puede caer encima de otra.",
     icon: Users,
   },
   {
     title: "Descanso automático",
-    text: "Tú eliges los minutos libres entre una cita y la siguiente. Sirve para limpiar el box, preparar materiales o respirar.",
+    text: "Tú eliges cuántos minutos quedan libres entre una cita y la siguiente, para dejar el puesto listo.",
     icon: Timer,
   },
   {
     title: "La visita en el calendario",
-    text: "Quien reserva puede guardar la cita en Google Calendar o descargar el archivo. El hueco ya está bloqueado en tu agenda.",
+    text: "Quien reserva puede guardar la cita en Google Calendar. En tu agenda, esa hora ya está ocupada.",
     icon: CalendarPlus,
   },
 ];
 
 const planPoints = {
-  esencial: ["Hasta 5 servicios", "80 citas al mes", "Página de reservas con tu marca", "Señas con Stripe"],
+  esencial: ["Hasta 5 servicios", "80 citas al mes", "1 persona", "Señas con Stripe"],
   pro: ["Hasta 15 servicios", "300 citas al mes", "Hasta 3 personas, cada una con su horario", "Señas con Stripe"],
-  estudio: ["Hasta 50 servicios", "1.000 citas al mes", "Hasta 3 personas, cada una con su horario", "Señas con Stripe"],
+  estudio: ["Hasta 50 servicios", "1.000 citas al mes", "Hasta 10 personas, cada una con su horario", "Señas con Stripe"],
 } as const;
 
-const flow = ["El cliente elige", "Stripe confirma la seña", "El hueco queda bloqueado en tu agenda"];
+const flow = ["El cliente elige", "Stripe confirma la seña", "Esa hora queda ocupada en tu agenda"];
 
 const faqs = [
   {
     title: "Gestión de citas y clientes",
     items: [
       {
-        q: "¿Cómo evitamos que se solapen las citas de mis empleados?",
-        a: "Cada persona tiene su propio horario. Kivoo usa la duración del servicio y bloquea ese hueco en su agenda, así que dos clientes no pueden quedar a la misma hora con la misma persona.",
+        q: "¿Cómo evito que dos clientes queden a la misma hora?",
+        a: "Cada persona tiene su horario. Kivoo mira cuánto dura el servicio y ocupa esas horas en su agenda. Dos clientes no pueden quedar a la vez con la misma persona.",
       },
       {
         q: "¿Puedo dejar un tiempo de descanso entre cliente y cliente?",
-        a: "Sí. En los ajustes indicas los minutos libres al terminar una cita, de 0 a 240. La página no ofrece la siguiente hora hasta que pasa ese descanso, para limpiar el puesto, preparar el material o respirar. El margen vale para todo el local.",
+        a: "Sí. En ajustes escribes los minutos libres después de cada cita. Pueden ser 10, 15 o los que necesites, hasta 240. Durante ese rato nadie puede reservar. Esos minutos valen para todo el local.",
       },
       {
         q: "¿Qué pasa si un empleado tiene un compromiso personal o una cita médica?",
-        a: "En el equipo marcas una ausencia con el día y las horas. Ese tramo deja de salir en la página y nadie puede reservarlo. El calendario personal de Google no cierra huecos en Kivoo por sí solo: lo cierras tú desde el panel.",
+        a: "En Equipo marcas el día y las horas en las que esa persona no está. Esas horas desaparecen de la página y nadie puede reservarlas. Si solo lo apuntas en Google Calendar, Kivoo no lo ve: hay que marcarlo en el panel.",
       },
     ],
   },
@@ -153,11 +153,11 @@ const faqs = [
       },
       {
         q: "¿El dinero de las señas va a Kivoo?",
-        a: "La seña no es la cuota del plan: es el anticipo del servicio y se cobra con Stripe. Hoy ese cobro entra en la cuenta de Stripe de Kivoo. Cada comercio todavía no tiene la suya conectada. La cita solo se confirma cuando Stripe avisa de que el pago está hecho.",
+        a: "La seña no es lo que pagas por Kivoo. Es una parte del servicio y la cobra Stripe. Ese dinero entra en la cuenta de Stripe de Kivoo, porque tu negocio todavía no tiene una cuenta propia. La cita se confirma solo cuando Stripe dice que el pago está hecho.",
       },
       {
         q: "¿Qué pasa si un cliente me deja plantado en una cita sin seña?",
-        a: "La marcas como ausencia en la agenda. No hay un recargo automático ni un enlace que impida volver a reservar. Para no ocupar la silla gratis, pon seña en los servicios largos: sin pago, no hay reserva.",
+        a: "La marcas en la agenda como que no vino. Kivoo no cobra un recargo ni le impide reservar otra vez. Si no quieres perder esa hora, pon seña en los servicios largos: si no pagan, no hay cita.",
       },
     ],
   },
@@ -170,7 +170,7 @@ const faqs = [
       },
       {
         q: "¿Tengo que firmar algún contrato de permanencia?",
-        a: "No. Pruebas cualquier plan 7 días gratis. Si sigues, la cuota es mensual y puedes cancelar desde el panel: se abre Stripe y la baja se aplica al final del periodo ya empezado. No hace falta llamar.",
+        a: "No. Puedes probar 7 días gratis. Después pagas cada mes y puedes cancelar en el panel. Se abre Stripe y dejas de pagar cuando acaba el mes que ya empezó. No tienes que llamar a nadie.",
       },
     ],
   },
@@ -180,6 +180,7 @@ const faqs = [
 export function LandingPage() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [openQuestion, setOpenQuestion] = useState<string | null>(null);
   const [empresa, setEmpresa] = useState(false);
   const session = useAccountSession();
   const panel = panelPath(session);
@@ -243,13 +244,13 @@ export function LandingPage() {
           <div>
             <p className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-medium text-[#4F46E5]">
               <ShieldCheck className="size-3.5" />
-              Anticipos confirmados por Stripe
+              Señas confirmadas por Stripe
             </p>
             <h1 className="mt-5 max-w-xl text-4xl font-semibold tracking-tight text-balance text-[#0F172A] sm:text-5xl">
               La agenda online que blinda tu tiempo y asegura tus ingresos.
             </h1>
             <h2 className="mt-4 max-w-xl text-base font-normal leading-7 text-slate-600 sm:text-lg">
-              Cobra señas automáticas en servicios largos, lleva los horarios de tu equipo y deja de regalar huecos a quien no se presenta. La seña la confirma Stripe. En unos minutos tienes la página lista.
+              Cobra la seña en los servicios largos, organiza el horario de cada persona y evita que alguien que no viene te deje la hora vacía. Stripe confirma el pago. La página queda lista en unos minutos.
             </h2>
             <ul className="mt-5 flex flex-wrap gap-2">
               {sectorBadges.map((sector) => {
@@ -325,8 +326,8 @@ export function LandingPage() {
 
         <section id="equipo" className="scroll-mt-20 border-t border-slate-200 bg-slate-50">
           <div className="mx-auto w-full max-w-6xl px-4 py-16">
-            <h2 className="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">Varios empleados. Diferentes horarios. Cero solapamientos.</h2>
-            <p className="mt-3 max-w-2xl leading-7 text-slate-600">Diseñado para equipos, sin perder el control de la agenda.</p>
+            <h2 className="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">Varios empleados. Horarios distintos. Nadie a la misma hora.</h2>
+            <p className="mt-3 max-w-2xl leading-7 text-slate-600">Esencial incluye 1 persona. Pro, hasta 3. Estudio, hasta 10. Tú sigues viendo todas las citas.</p>
             <div className="mt-8 grid gap-4 md:grid-cols-3">
               {teamPoints.map((item) => {
                 const Icon = item.icon;
@@ -354,7 +355,7 @@ export function LandingPage() {
 
         <section id="nichos" className="scroll-mt-20 border-t border-slate-200">
           <div className="mx-auto w-full max-w-6xl px-4 py-16">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Oficios donde una ausencia deja el hueco vacío</h2>
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Oficios en los que una ausencia te deja la hora vacía</h2>
             <p className="mt-2 max-w-2xl text-slate-600">
               Cada servicio lleva su duración. Tú decides si esa cita pide seña o se confirma gratis.
             </p>
@@ -446,18 +447,23 @@ export function LandingPage() {
                 <div key={group.title}>
                   <h3 className="text-sm font-semibold tracking-wide text-[#4F46E5]">{group.title}</h3>
                   <div className="mt-3 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
-                    {group.items.map((item) => (
-                      <details key={item.q} className="group px-5">
-                        <summary className="cursor-pointer list-none py-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                          <span className="flex items-start justify-between gap-4">
+                    {group.items.map((item) => {
+                      const expanded = openQuestion === item.q;
+                      return (
+                        <div key={item.q} className="px-5">
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            className="flex w-full items-start justify-between gap-4 py-4 text-left text-sm font-medium"
+                            onClick={() => setOpenQuestion(expanded ? null : item.q)}
+                          >
                             {item.q}
-                            <span className="mt-0.5 text-lg leading-none text-[#6366F1] group-open:hidden" aria-hidden>+</span>
-                            <span className="mt-0.5 hidden text-lg leading-none text-[#6366F1] group-open:inline" aria-hidden>−</span>
-                          </span>
-                        </summary>
-                        <p className="pb-4 text-sm leading-6 text-slate-600">{item.a}</p>
-                      </details>
-                    ))}
+                            <span className="mt-0.5 text-lg leading-none text-[#6366F1]" aria-hidden>{expanded ? "−" : "+"}</span>
+                          </button>
+                          {expanded ? <p className="pb-4 text-sm leading-6 text-slate-600">{item.a}</p> : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ))}

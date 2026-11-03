@@ -1,4 +1,5 @@
 import { listOfferedSlots, slotOnDate, slotsForDay } from "@/lib/availability";
+import { seatedLimit } from "@/lib/plans";
 import { addCalendarDays, madridDate, madridTime, todayInBusinessZone } from "@/lib/time";
 import { cancelTokenSchema } from "@/lib/validators";
 import { availabilityMonth } from "@/server/public-calendar";
@@ -105,7 +106,7 @@ export async function rescheduleByToken(token: string, input: { date: string; ti
 
       const shop = await tx.tenant.findUnique({
         where: { id: preview.tenantId },
-        select: { teamSize: true, bookingWindowDays: true },
+        select: { teamSize: true, planKey: true, bookingWindowDays: true },
       });
       if (input.date > addCalendarDays(today, shop?.bookingWindowDays ?? 90)) {
         throw new ApiError(400, "Esa fecha queda fuera de los días que el negocio admite", "INVALID_DATE");
@@ -114,7 +115,7 @@ export async function rescheduleByToken(token: string, input: { date: string; ti
       const seated = await tx.staff.findMany({
         where: { tenantId: preview.tenantId, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        take: Math.min(Math.max(shop?.teamSize ?? 1, 1), 3),
+        take: seatedLimit(shop?.teamSize ?? 1, shop?.planKey),
         select: { id: true, services: { where: { serviceId: current.serviceId }, select: { serviceId: true } } },
       });
       const people = seated.filter((person) => person.services.length > 0);

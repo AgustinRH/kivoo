@@ -567,7 +567,7 @@ export const staffSchema = z.object({
 });
 
 export const teamSizeSchema = z.object({
-  teamSize: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  teamSize: z.number().int().min(1).max(10),
 });
 
 export const staffAbsenceSchema = z.object({

@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { seatedLimit } from "@/lib/plans";
 import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { acceptedDuration } from "@/lib/service-duration";
@@ -37,9 +38,9 @@ export async function closureOnDate(tenantId: string, date: string): Promise<"CL
 async function bookingRules(client: SlotDb, tenantId: string) {
   const tenant = await client.tenant.findUnique({
     where: { id: tenantId },
-    select: { minNoticeMinutes: true, bookingWindowDays: true, slotIntervalMinutes: true, breakMinutes: true, teamSize: true },
+    select: { minNoticeMinutes: true, bookingWindowDays: true, slotIntervalMinutes: true, breakMinutes: true, teamSize: true, planKey: true },
   });
-  return tenant ?? { minNoticeMinutes: 0, bookingWindowDays: 90, slotIntervalMinutes: 30, breakMinutes: 0, teamSize: 1 };
+  return tenant ?? { minNoticeMinutes: 0, bookingWindowDays: 90, slotIntervalMinutes: 30, breakMinutes: 0, teamSize: 1, planKey: "esencial" };
 }
 
 export async function slotsForDay(
@@ -135,7 +136,7 @@ export async function listOfferedSlots(
   const people = await client.staff.findMany({
     where: { tenantId, isActive: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    take: Math.min(Math.max(rules.teamSize, 1), 3),
+    take: seatedLimit(rules.teamSize, rules.planKey),
     select: {
       id: true,
       hours: { where: { dayOfWeek: weekdayIndex(date) }, select: { startTime: true, endTime: true } },

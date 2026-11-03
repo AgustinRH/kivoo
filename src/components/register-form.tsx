@@ -66,7 +66,7 @@ function RegisterFormInner() {
         <CardHeader>
           <CardTitle>Registrar negocio</CardTitle>
           <CardDescription>
-            Plan {chosen.name}: 7 días gratis y, después, {formatMonthly(chosen.priceCents)}/mes. Hasta {chosen.maxServices} servicios y {formatCount(chosen.maxBookingsPerMonth)} citas al mes. Stripe pide una tarjeta para empezar la prueba.
+            Plan {chosen.name}: 7 días gratis y, después, {formatMonthly(chosen.priceCents)}/mes. Hasta {chosen.maxServices} servicios, {formatCount(chosen.maxBookingsPerMonth)} citas al mes y {chosen.maxStaff === 1 ? "1 persona" : `hasta ${chosen.maxStaff} personas`}. Stripe pide una tarjeta para empezar la prueba.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -117,7 +117,7 @@ function RegisterFormInner() {
               >
                 {PLANS.map((item) => (
                   <option key={item.key} value={item.key}>
-                    {item.name} · {formatMonthly(item.priceCents)}/mes · {item.maxServices} servicios
+                    {item.name} · {formatMonthly(item.priceCents)}/mes · {item.maxServices} servicios · {item.maxStaff === 1 ? "1 persona" : `${item.maxStaff} personas`}
                   </option>
                 ))}
               </select>

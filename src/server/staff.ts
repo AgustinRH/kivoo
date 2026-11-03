@@ -3,6 +3,7 @@ import { ApiError } from "@/server/http";
 import { db, prisma } from "@/server/prisma";
 import { canManageTenant, getSession } from "@/server/session";
 import { assertListed, requireTenant, requireTenantAdmin } from "@/server/tenants";
+import { planByKey, seatedLimit } from "@/lib/plans";
 import { minutesFromTime } from "@/lib/time";
 import type { StaffAbsenceInput, StaffInput } from "@/lib/validators";
 
@@ -130,14 +131,14 @@ export async function listStaff(slug: string, request: Request) {
       prisma.staff.findMany({
         where: { tenantId: tenant.id, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        take: Math.min(Math.max(tenant.teamSize, 1), 3),
+        take: seatedLimit(tenant.teamSize, tenant.planKey),
         select: { id: true, name: true, photoUrl: true, services: { select: { serviceId: true } } },
       }),
     );
     const staff = seated
       .filter((person) => !serviceId || person.services.some((item) => item.serviceId === serviceId))
       .map((person) => ({ id: person.id, name: person.name, photoUrl: person.photoUrl }));
-    return { teamSize: tenant.teamSize, staff };
+    return { teamSize: tenant.teamSize, maxStaff: planByKey(tenant.planKey)?.maxStaff ?? 1, staff };
   }
   const rows = await db(() =>
     prisma.staff.findMany({
@@ -146,14 +147,19 @@ export async function listStaff(slug: string, request: Request) {
       select: staffSelect,
     }),
   );
-  return { teamSize: tenant.teamSize, staff: rows.map((row) => present(row)) };
+  return { teamSize: tenant.teamSize, maxStaff: planByKey(tenant.planKey)?.maxStaff ?? 1, staff: rows.map((row) => present(row)) };
 }
 
-async function assertSeat(tenantId: string, teamSize: number, activating: boolean) {
+async function assertSeat(tenantId: string, teamSize: number, planKey: string, activating: boolean) {
   if (!activating) return;
+  const cap = seatedLimit(teamSize, planKey);
   const active = await db(() => prisma.staff.count({ where: { tenantId, isActive: true } }));
-  if (active >= teamSize) {
-    throw new ApiError(400, `Con ${teamSize === 1 ? "una persona" : `${teamSize} personas`} el equipo ya está completo`, "TEAM_FULL");
+  if (active >= cap) {
+    const planCap = planByKey(planKey)?.maxStaff ?? cap;
+    if (cap < teamSize || active >= planCap) {
+      throw new ApiError(400, planCap === 1 ? "Tu plan incluye 1 persona." : `Tu plan incluye hasta ${planCap} personas.`, "PLAN_LIMIT");
+    }
+    throw new ApiError(400, `Con ${cap === 1 ? "una persona" : `${cap} personas`} el equipo ya está completo`, "TEAM_FULL");
   }
 }
 
@@ -164,16 +170,18 @@ async function assertKeepsSomeone(tenantId: string, staffId: string) {
   }
 }
 
-export async function setTeamSize(slug: string, request: Request, teamSize: 1 | 2 | 3) {
+export async function setTeamSize(slug: string, request: Request, teamSize: number) {
   const tenant = await requireTenantAdmin(slug, request);
-  if (teamSize >= 1) {
-    const active = await db(() => prisma.staff.count({ where: { tenantId: tenant.id, isActive: true } }));
-    if (active > teamSize) {
-      throw new ApiError(400, "Oculta a quien sobre antes de bajar el número", "TEAM_FULL");
-    }
+  const cap = planByKey(tenant.planKey)?.maxStaff ?? 1;
+  if (teamSize > cap) {
+    throw new ApiError(400, cap === 1 ? "Tu plan incluye 1 persona." : `Tu plan incluye hasta ${cap} personas.`, "PLAN_LIMIT");
+  }
+  const active = await db(() => prisma.staff.count({ where: { tenantId: tenant.id, isActive: true } }));
+  if (active > teamSize) {
+    throw new ApiError(400, "Oculta a quien sobre antes de bajar el número", "TEAM_FULL");
   }
   await db(() => prisma.tenant.update({ where: { id: tenant.id }, data: { teamSize } }));
-  return { teamSize };
+  return { teamSize, maxStaff: cap };
 }
 
 export async function createStaff(slug: string, request: Request, input: StaffInput) {
@@ -182,7 +190,7 @@ export async function createStaff(slug: string, request: Request, input: StaffIn
   if (!matchesVenue) assertHours(input.hours);
   await ownedServices(tenant.id, input.serviceIds);
   const active = input.isActive ?? true;
-  await assertSeat(tenant.id, tenant.teamSize, active);
+  await assertSeat(tenant.id, tenant.teamSize, tenant.planKey, active);
   const row = await db(() =>
     prisma.$transaction(async (tx) => {
       const created = await tx.staff.create({
@@ -213,7 +221,7 @@ export async function updateStaff(slug: string, staffId: string, request: Reques
   if (!current) throw new ApiError(404, "No existe esa persona", "NOT_FOUND");
   const active = input.isActive ?? true;
   if (!active) await assertKeepsSomeone(tenant.id, current.id);
-  await assertSeat(tenant.id, tenant.teamSize, active && !current.isActive);
+  await assertSeat(tenant.id, tenant.teamSize, tenant.planKey, active && !current.isActive);
   const row = await db(() =>
     prisma.$transaction(async (tx) => {
       await tx.staff.update({

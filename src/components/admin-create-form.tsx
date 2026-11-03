@@ -111,7 +111,7 @@ export function AdminCreateForm() {
         }}>
           {PLANS.map((item) => (
             <option key={item.key} value={item.key}>
-              {item.name} · {formatMonthly(item.priceCents)}/mes · {item.maxServices} servicios
+              {item.name} · {formatMonthly(item.priceCents)}/mes · {item.maxServices} servicios · {item.maxStaff === 1 ? "1 persona" : `${item.maxStaff} personas`}
             </option>
           ))}
         </select>
